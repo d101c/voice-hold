@@ -1,0 +1,31 @@
+# Publishes voice-hold-engine on PyPI when a pypi-v* tag is pushed.
+# Uses PyPI trusted publishing: no token is stored in this repository.
+name: Publish the engine
+
+on:
+  push:
+    tags: ['pypi-v*']
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: The tag names the version of the engine
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' engine/pyproject.toml)
+          [ "$GITHUB_REF_NAME" = "pypi-v$version" ] || { echo "tag $GITHUB_REF_NAME, engine $version"; exit 1; }
+      - name: Build
+        run: |
+          pip install build
+          python -m build engine
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: engine/dist
