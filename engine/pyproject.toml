@@ -5,7 +5,7 @@ description = "Offline speech-to-text engine for the Voice Hold GNOME Shell exte
 readme = "README.md"
 license = "GPL-2.0-or-later"
 requires-python = ">=3.12"
-authors = [{name = "Julien Griffit"}]
+authors = [{name = "d101c"}]
 dependencies = [
     "sherpa-onnx>=1.12,<2",   # 2.0 dropped espeak-ng, which the Piper voices need
     "numpy>=1.26",
