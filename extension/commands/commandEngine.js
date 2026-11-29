@@ -39,12 +39,6 @@ const IFACE_XML = `
       <arg type="s" name="result" direction="in"/>
       <arg type="i" name="exit_code" direction="in"/>
     </method>
-    <method name="Summarize">
-      <arg type="s" name="transcript" direction="in"/>
-      <arg type="s" name="command" direction="in"/>
-      <arg type="s" name="output" direction="in"/>
-      <arg type="s" name="sentence" direction="out"/>
-    </method>
     <method name="History">
       <arg type="i" name="n" direction="in"/>
       <arg type="s" name="entries" direction="out"/>
@@ -161,13 +155,6 @@ export class CommandEngineClient {
                 const [[code, output]] = ret.deepUnpack();
                 return {code, output};
             });
-    }
-
-    // One spoken sentence about a command's output, from the local LLM:
-    // resolves to {ok, value: sentence} ('' when the LLM had nothing).
-    summarize(transcript, command, output) {
-        return this._call('Summarize', new GLib.Variant('(sss)', [transcript, command, output]), INTERPRET_TIMEOUT_MS,
-            ret => ret.deepUnpack()[0]);
     }
 
     // Attach what the pill showed to a history entry. Fire and forget.

@@ -240,7 +240,6 @@ export class Commander {
             : null;
         this._pointer.hide();
         this._session = session;
-        this._voice.stopSpeaking();
         if (this._settings.get_boolean('show-hud'))
             this._hud.show(this._listeningHint(), 'listening');
         // The local model is warmed up only when it is the one that answers:
@@ -608,13 +607,11 @@ export class Commander {
             this._hud.status(say, 'listening');
             this._hud.hide(SHOW_RESULT_MS);
             this._engine.note(id, say);
-            this._speak(say);
             return;
         }
         case 'answer':
             this._showText(text, result.text, SHOW_ANSWER_MS);
             this._engine.note(id, result.text);
-            this._speak(result.text);
             return;
         case 'refused':
             this._hud.error(this._('Refused: %s').format(result.reason));
@@ -645,7 +642,6 @@ export class Commander {
             this._hud.status(say, 'listening');
             this._hud.hide(SHOW_ANSWER_MS);
             this._engine.note(id, say);
-            this._speak(say);
             return;
         }
         case 'input':
@@ -771,40 +767,6 @@ export class Commander {
         const {code, output} = run.value;
         const header = code === 0 ? `$ ${intent.command}` : this._('$ %s — exit %d').format(intent.command, code);
         this._showOutput(header, output || this._('(no output)'), code === 0 ? 'listening' : 'error');
-        if (!this._settings.get_boolean('command-speak') || !output || !this._settings.get_boolean('command-llm'))
-            return;
-        // Raw output is not for the ear: the LLM turns it into one sentence,
-        // which replaces the status line and is said aloud. Not awaited: the
-        // output is on screen, the shortcut is free again.
-        this._engine.summarize(text, intent.command, output).then(sum => {
-            if (this._stale(epoch) || !sum.ok || !sum.value || !this._hud.showingResult)
-                return;
-            this._hud.header(sum.value, code === 0 ? 'listening' : 'error');
-            this._speak(sum.value);
-        });
-    }
-
-    // -- spoken answers ------------------------------------------------------------
-
-    _speakLang() {
-        const v = this._settings.get_string('command-voice');
-        if (v)
-            return v;
-        const lang = (GLib.get_language_names()[0] ?? '').toLowerCase();
-        return lang.startsWith('fr') ? 'fr' : 'en';
-    }
-
-    _speak(text) {
-        if (!this._settings.get_boolean('command-speak') || !text)
-            return;
-        this._voice.speak(text, this._speakLang()).then(err => {
-            if (!this._hud)
-                return;                   // destroyed meanwhile
-            if (err === 'voice-missing')
-                this._hud.error(this._('No voice installed — run: voice-hold-engine setup --tts'));
-            else if (err && err !== 'cancelled')
-                console.warn(`voice-hold: speak: ${err}`);
-        });
     }
 
     // One short answer stays on the status line; a long or multi-line one

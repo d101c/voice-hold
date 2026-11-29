@@ -4,7 +4,6 @@ import Adw from 'gi://Adw';
 import Gdk from 'gi://Gdk';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk';
 
 import {activatable} from '../setup.js';
@@ -68,32 +67,6 @@ export function buildCommandsPage(window, settings, gettext, shortcutRow) {
     const dir = new Adw.EntryRow({title: _('Working folder for commands (empty = home)')});
     open.add(dir);
     settings.bind('command-work-dir', dir, 'text', Gio.SettingsBindFlags.DEFAULT);
-
-    // -- spoken answers ---------------------------------------------------------
-    const spoken = new Adw.PreferencesGroup({
-        title: _('Spoken answers'),
-        description: _('The result is said aloud by the speech engine. Voices (French, English, about 65 MB each) are installed with: voice-hold-engine setup --tts'),
-    });
-    page.add(spoken);
-    const speak = new Adw.SwitchRow({
-        title: _('Say the answers'),
-        subtitle: _('A command\'s output is summarised by the local LLM first.'),
-    });
-    spoken.add(speak);
-    settings.bind('command-speak', speak, 'active', Gio.SettingsBindFlags.DEFAULT);
-    const voices = ['', 'fr', 'en'];
-    const voice = new Adw.ComboRow({
-        title: _('Voice'),
-        model: Gtk.StringList.new([_('Follow the session language'), _('French'), _('English')]),
-    });
-    voice.set_selected(Math.max(0, voices.indexOf(settings.get_string('command-voice'))));
-    voice.connect('notify::selected', () => {
-        const value = voices[voice.get_selected()] ?? '';
-        if (settings.get_string('command-voice') !== value)
-            settings.set_string('command-voice', value);
-    });
-    speak.bind_property('active', voice, 'sensitive', GObject.BindingFlags.SYNC_CREATE);
-    spoken.add(voice);
 
     return page;
 }

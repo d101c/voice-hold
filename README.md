@@ -94,18 +94,6 @@ git clone https://github.com/d101c/voice-hold && cd voice-hold
 Log out and back in (Wayland), enable *Voice Hold*, click in a text field,
 hold `Ctrl+Space` and speak.
 
-Optional voices, for other programs that want the engine to speak:
-
-```bash
-voice-hold-engine setup --tts        # French and English (~65 MB each), or: --tts fr
-voice-hold-engine speak "Bonjour"    # a quick check
-```
-
-They are [Piper](https://github.com/rhasspy/piper) voices (fr_FR-siwis,
-en_US-lessac) run by sherpa-onnx and played through PipeWire; a sentence is
-synthesised in a few hundred milliseconds on a laptop CPU. The engine pins
-sherpa-onnx below 2.0, which dropped the espeak-ng front end these voices need.
-
 ## Requirements and limits
 
 - GNOME Shell 45 – 51 on Wayland.
