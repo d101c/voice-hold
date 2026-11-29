@@ -151,3 +151,14 @@ def test_real_pins_are_well_formed():
         assert set(spec['files']) == {'encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt'}
         for f, (size, sha) in spec['files'].items():
             assert size > 0 and len(sha) == 64, f
+
+
+def test_remove_old_voices_deletes_only_the_piper_folders(tmp_path):
+    from voice_hold_engine import models
+    (tmp_path / 'vits-piper-fr_FR-siwis-medium').mkdir()
+    (tmp_path / 'vits-piper-fr_FR-siwis-medium' / 'x.onnx').write_bytes(b'x')
+    (tmp_path / 'sherpa-onnx-something').mkdir()
+    assert models.remove_old_voices(tmp_path) == ['vits-piper-fr_FR-siwis-medium']
+    assert not (tmp_path / 'vits-piper-fr_FR-siwis-medium').exists()
+    assert (tmp_path / 'sherpa-onnx-something').is_dir()
+    assert models.remove_old_voices(tmp_path / 'absent') == []

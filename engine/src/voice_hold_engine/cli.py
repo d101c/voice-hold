@@ -1,4 +1,4 @@
-"""Command line: `voice-hold-engine [serve|setup [--tts [LANG…]|--commands|--wake]|status [--verify]|transcribe FILE|speak TEXT|interpret TEXT|apps|commands-serve|install-service|uninstall [--models]]`."""
+"""Command line: `voice-hold-engine [serve|setup [--commands|--wake]|status [--verify]|transcribe FILE|interpret TEXT|apps|commands-serve|install-service|uninstall [--models]]`."""
 import argparse
 import asyncio
 import os
@@ -62,18 +62,6 @@ def cmd_setup(args):
     log = lambda s: (sys.stderr.write(s), sys.stderr.flush())
     base = models.models_dir()
     print(f'Models directory: {base}')
-    if args.tts is not None:
-        # `setup --tts`: only the voices, for an install that already works.
-        langs = args.tts or list(models.VOICES)
-        for lang in langs:
-            if lang not in models.VOICES:
-                print(f'No voice for {lang!r}: choose from {", ".join(models.VOICES)}', file=sys.stderr)
-                return 2
-            ok = models.setup_voice(lang, base, log)
-            print(f'Voice {lang}: {"ready" if ok else "FAILED"}')
-        if not shutil.which('pw-play'):
-            print('pw-play not found: install pipewire-audio-client-libraries (Ubuntu) or pipewire-utils', file=sys.stderr)
-        return 0
     if getattr(args, 'wake', False):
         # `setup --wake`: only the wake word model, for an install that already works.
         miss = models.setup_wake(base, log)
@@ -99,10 +87,11 @@ def cmd_setup(args):
         print('Still missing: ' + ', '.join(miss), file=sys.stderr)
         return 1
     print('Models ready.')
+    for name in models.remove_old_voices(base):
+        print(f'Removed {name}: the engine no longer speaks.')
     install_service()
     install_commands_service()
     print('Done. Enable the Voice Hold extension and hold Ctrl+Space in a text field.')
-    print('Optional voices (text to speech): voice-hold-engine setup --tts')
     return 0
 
 
@@ -118,9 +107,6 @@ def cmd_status(args):
     svc = service_dir() / SERVICE_FILE
     print(f'D-Bus service file: {svc} ({"present" if svc.exists() else "absent"})')
     print(f'pw-record: {shutil.which("pw-record") or "NOT FOUND"}')
-    voices = models.voices_ready(base)
-    print(f'voices: {", ".join(voices) if voices else "none (voice-hold-engine setup --tts)"}; '
-          f'pw-play: {shutil.which("pw-play") or "NOT FOUND"}')
     wake_miss = models.wake_missing(base)
     wake_state = 'ready' if not wake_miss else 'not installed (voice-hold-engine setup --wake)'
     if args.verify and not wake_miss:
@@ -182,23 +168,6 @@ def cmd_transcribe(args):
     return 0
 
 
-def cmd_speak(args):
-    from .tts import Speaker
-    import time
-    lang = args.lang
-    if not models.voice_ready(lang):
-        print(f'No {lang} voice installed: voice-hold-engine setup --tts {lang}', file=sys.stderr)
-        return 1
-    sp = Speaker()
-    t0 = time.perf_counter()
-    proc = sp.speak(' '.join(args.text), lang, args.speed)
-    print(f'[voice loaded in {sp.load_seconds:.1f}s, synthesized in {time.perf_counter() - t0 - sp.load_seconds:.2f}s]', file=sys.stderr)
-    if proc is not None:
-        proc.wait()
-        sp.finished()
-    return 0
-
-
 def cmd_serve(args):
     from .service import serve
     try:
@@ -231,7 +200,6 @@ def main(argv=None):
     sub = p.add_subparsers(dest='cmd')
     sub.add_parser('serve', help='run the D-Bus service (default)').set_defaults(fn=cmd_serve)
     se = sub.add_parser('setup', help='download the models and install the D-Bus service')
-    se.add_argument('--tts', nargs='*', metavar='LANG', help='download the voices for spoken answers (fr, en; all when none given)')
     se.add_argument('--commands', action='store_true', help='download the local LLM for the voice commands (llama.cpp, ~1.3 GB)')
     se.add_argument('--wake', action='store_true', help='download the wake word model (Kroko fr, ~55 MB)')
     se.set_defaults(fn=cmd_setup)
@@ -249,11 +217,6 @@ def main(argv=None):
     t = sub.add_parser('transcribe', help='transcribe a WAV file (debug)')
     t.add_argument('file')
     t.set_defaults(fn=cmd_transcribe)
-    sp = sub.add_parser('speak', help='say a sentence aloud (debug of the voices)')
-    sp.add_argument('--lang', default='fr', choices=sorted(models.VOICES))
-    sp.add_argument('--speed', type=float, default=1.0)
-    sp.add_argument('text', nargs='+')
-    sp.set_defaults(fn=cmd_speak)
     u = sub.add_parser('uninstall', help='remove the D-Bus service files (and models with --models)')
     u.add_argument('--models', action='store_true')
     u.set_defaults(fn=cmd_uninstall)

@@ -26,12 +26,6 @@ const IFACE_XML = `
     </method>
     <method name="Unload"><arg type="b" name="released" direction="out"/></method>
     <method name="ListSources"><arg type="aa{sv}" name="sources" direction="out"/></method>
-    <method name="Speak">
-      <arg type="s" name="text" direction="in"/>
-      <arg type="a{sv}" name="options" direction="in"/>
-      <arg type="s" name="error" direction="out"/>
-    </method>
-    <method name="StopSpeaking"/>
     <signal name="State"><arg type="s" name="state"/></signal>
     <signal name="Model"><arg type="s" name="model"/></signal>
     <signal name="Source"><arg type="s" name="description"/></signal>
@@ -143,55 +137,6 @@ export class EngineClient {
         return this._call('Cancel');
     }
 
-    // Say `text` aloud with the engine's voice (the spoken answers of the
-    // voice commands; the dictation never speaks). Resolves to '' when it
-    // was said, else why not: 'voice-missing' when no voice is installed
-    // for `lang`, or an error code as above.
-    speak(text, lang = 'fr') {
-        return new Promise(resolve => {
-            if (!this._proxy) {
-                resolve('no-proxy');
-                return;
-            }
-            const args = new GLib.Variant('(sa{sv})', [text, {lang: GLib.Variant.new_string(lang)}]);
-            this._proxy.call('Speak', args, Gio.DBusCallFlags.NONE, STOP_TIMEOUT_MS, this._cancellable,
-                (proxy, res) => {
-                    try {
-                        resolve(proxy.call_finish(res).deepUnpack()[0] ?? '');
-                    } catch (e) {
-                        resolve(classify(e));
-                    }
-                });
-        });
-    }
-
-    // `text` rewritten as `instruction` says, by the cloud model when
-    // `cloud` is {provider, model}, else the local one. Resolves to the new
-    // text, or '' when no model could (or on any error).
-    rewrite(text, instruction, cloud = null) {
-        return new Promise(resolve => {
-            if (!this._proxy) {
-                resolve('');
-                return;
-            }
-            const options = {cloud: GLib.Variant.new_boolean(!!cloud)};
-            if (cloud) {
-                options['cloud-provider'] = GLib.Variant.new_string(cloud.provider ?? 'anthropic');
-                options['cloud-model'] = GLib.Variant.new_string(cloud.model ?? '');
-            }
-            const args = new GLib.Variant('(ssa{sv})', [text, instruction, options]);
-            this._proxy.call('Rewrite', args, Gio.DBusCallFlags.NONE, STOP_TIMEOUT_MS, this._cancellable,
-                (proxy, res) => {
-                    try {
-                        resolve(proxy.call_finish(res).deepUnpack()[0] ?? '');
-                    } catch (e) {
-                        classify(e, false);
-                        resolve('');
-                    }
-                });
-        });
-    }
-
     // Load the speech model now (the menu's "Load now"); starts the engine.
     // Resolves to '' or why not (an engine error message or a code above).
     load(keepLoadedS) {
@@ -262,17 +207,6 @@ export class EngineClient {
             'source': GLib.Variant.new_string(source),
             'sensitivity': GLib.Variant.new_double(sensitivity),
         }]), STOP_TIMEOUT_MS);
-    }
-
-    // Never starts the engine: when it is not running, nothing is speaking.
-    stopSpeaking() {
-        return new Promise(resolve => {
-            if (!this._proxy?.g_name_owner) {
-                resolve(null);
-                return;
-            }
-            this._call('StopSpeaking').then(resolve);
-        });
     }
 }
 

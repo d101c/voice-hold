@@ -100,19 +100,6 @@ git clone https://github.com/d101c/voice-hold && cd voice-hold
 Déconnectez-vous puis reconnectez-vous (Wayland), activez *Voice Hold*,
 cliquez dans un champ texte, maintenez `Ctrl+Espace` et parlez.
 
-Voix facultatives, pour les autres programmes qui veulent faire parler le moteur :
-
-```bash
-voice-hold-engine setup --tts        # français et anglais (~65 Mo chacune), ou : --tts fr
-voice-hold-engine speak "Bonjour"    # une vérification rapide
-```
-
-Ce sont des voix [Piper](https://github.com/rhasspy/piper) (fr_FR-siwis,
-en_US-lessac) exécutées par sherpa-onnx et jouées par PipeWire ; une phrase
-est synthétisée en quelques centaines de millisecondes sur un processeur de
-portable. Le moteur épingle sherpa-onnx sous la 2.0, qui a retiré le
-frontal espeak-ng dont ces voix ont besoin.
-
 ## Prérequis et limites
 
 - GNOME Shell 45 à 51 sous Wayland.

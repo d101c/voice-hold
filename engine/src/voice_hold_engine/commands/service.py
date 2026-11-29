@@ -150,16 +150,6 @@ class CommandsInterface(ServiceInterface):
         return [code, out]
 
     @method()
-    async def Summarize(self, transcript: 's', command: 's', output: 's') -> 's':
-        """One spoken sentence about a command's output (for the voice), from
-        the local LLM. '' when the LLM is off or has nothing."""
-        self._touch()
-        if not self._interpreter.use_llm:
-            return ''
-        return await self._loop.run_in_executor(
-            self._executor, lambda: llm.summarize(transcript, command, output))
-
-    @method()
     def Note(self, id: 's', result: 's', exit_code: 'i'):
         """Attach the outcome the pill showed to a history entry (-1: no exit code)."""
         self._touch()
