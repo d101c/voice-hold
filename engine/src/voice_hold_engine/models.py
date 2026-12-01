@@ -11,6 +11,8 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -131,7 +133,26 @@ def vad_path(base=None):
     return str((base or models_dir()) / VAD_FILE)
 
 
+FETCH_TRIES = 3
+FETCH_PAUSE_S = 3.0
+
+
 def _fetch(url, dest, log, *, size, sha256):
+    """Download `url` to `dest`, verified against its pinned size and
+    SHA-256. A network error (a refused or cut connection, an HTTP error of
+    the host) is tried again, FETCH_TRIES times in all; a file that does
+    not match its checksum is not."""
+    for attempt in range(1, FETCH_TRIES + 1):
+        try:
+            return _fetch_once(url, dest, log, size=size, sha256=sha256)
+        except OSError as e:     # URLError, HTTPError, timeouts, cut connections
+            if attempt == FETCH_TRIES:
+                raise
+            log(f'\n  {dest.name}: {e}; trying again ({attempt + 1}/{FETCH_TRIES})...\n')
+            time.sleep(FETCH_PAUSE_S)
+
+
+def _fetch_once(url, dest, log, *, size, sha256):
     """Download `url` to `dest` through a `.part` file, verify size and
     SHA-256, and leave nothing behind on failure."""
     tmp = dest.with_suffix(dest.suffix + '.part')

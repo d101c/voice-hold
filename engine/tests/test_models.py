@@ -16,6 +16,11 @@ def _sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+@pytest.fixture(autouse=True)
+def no_pause(monkeypatch):
+    monkeypatch.setattr(models, 'FETCH_PAUSE_S', 0)
+
+
 @pytest.fixture
 def pinned(monkeypatch, tmp_path):
     """Pin REQUIRED/archive constants to a small fake model set and serve
@@ -128,6 +133,57 @@ def test_interrupted_download_removes_part(pinned, monkeypatch):
     monkeypatch.setattr(models.urllib.request, 'urlopen', broken)
     with pytest.raises(ConnectionResetError):
         models._fetch('http://x/' + models.VAD_FILE, base / models.VAD_FILE, lambda s: None, size=300, sha256='0' * 64)
+    assert list(base.iterdir()) == []
+
+
+def test_network_error_is_tried_again(pinned, monkeypatch):
+    base, served = pinned
+    base.mkdir()
+    good = models.urllib.request.urlopen
+    calls, said = [], []
+
+    def flaky(req, timeout=None):
+        calls.append(req.full_url)
+        if len(calls) == 1:
+            raise models.urllib.error.HTTPError(req.full_url, 618, 'jwt:expired', {}, None)
+        return good(req, timeout)
+    monkeypatch.setattr(models.urllib.request, 'urlopen', flaky)
+    url = models.RELEASES + models.VAD_FILE
+    models._fetch(url, base / models.VAD_FILE, said.append, size=models.VAD_SIZE, sha256=models.VAD_SHA256)
+    assert len(calls) == 2
+    assert (base / models.VAD_FILE).read_bytes() == served[url]
+    assert any('trying again (2/3)' in s for s in said)
+
+
+def test_network_error_gives_up_after_three_tries(pinned, monkeypatch):
+    base, _ = pinned
+    base.mkdir()
+    calls = []
+
+    def down(req, timeout=None):
+        calls.append(1)
+        raise models.urllib.error.URLError('unreachable')
+    monkeypatch.setattr(models.urllib.request, 'urlopen', down)
+    with pytest.raises(models.urllib.error.URLError):
+        models._fetch('http://x/' + models.VAD_FILE, base / models.VAD_FILE, lambda s: None, size=300, sha256='0' * 64)
+    assert len(calls) == models.FETCH_TRIES == 3
+    assert list(base.iterdir()) == []
+
+
+def test_checksum_mismatch_is_not_tried_again(pinned, monkeypatch):
+    base, _ = pinned
+    base.mkdir()
+    good = models.urllib.request.urlopen
+    calls = []
+
+    def counted(req, timeout=None):
+        calls.append(1)
+        return good(req, timeout)
+    monkeypatch.setattr(models.urllib.request, 'urlopen', counted)
+    with pytest.raises(RuntimeError, match='pinned checksum'):
+        models._fetch(models.RELEASES + models.VAD_FILE, base / models.VAD_FILE, lambda s: None,
+                      size=models.VAD_SIZE, sha256='0' * 64)
+    assert len(calls) == 1
     assert list(base.iterdir()) == []
 
 
