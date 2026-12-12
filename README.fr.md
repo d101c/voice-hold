@@ -122,13 +122,13 @@ plus proches du modèle par défaut. En terminal :
 ## Traduction
 
 Désactivée par défaut. Parlez dans votre langue, le texte s'écrit dans une
-autre : *Réglages › Modes › Traduction* contient l'interrupteur, la langue
-(23 au choix), la formulation et un second raccourci facultatif, *Dicter et
+autre : *Réglages › Modes › Traduction* contient la langue d'écriture
+(23 au choix, ou aucune), la formulation et un second raccourci facultatif, *Dicter et
 traduire*, pour ne traduire que de temps en temps ; le menu de la barre du
-haut l'active et change la langue aussi.
+haut propose la même liste de langues.
 
-- **Comme un natif** réécrit vos idées comme les dirait quelqu'un qui a
-  grandi avec la langue ; **Proche de ce que j'ai dit** garde vos phrases.
+- **Natif** réécrit vos idées comme les dirait quelqu'un qui a grandi avec
+  la langue ; **Fidèle** garde vos phrases.
 - Toute la dictée s'écrit quand vous vous arrêtez, pas bloc par bloc : elle
   passe d'abord par un modèle de langue. Celui du cloud si vous l'avez activé
   (*Réglages › Cloud*, votre propre clé, seul le texte part ; environ une

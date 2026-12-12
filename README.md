@@ -117,14 +117,12 @@ meetings; on read speech the light models are much closer to the default
 ## Translation
 
 Off by default. Speak in your language and the text is written in another
-one: *Settings › Modes › Translation* has the switch, the language (23 of
-them), the wording and an optional second shortcut, *Dictate and translate*,
-for when you only want it now and then; the top bar menu switches it and
-changes the language too.
+one: *Settings › Modes › Translation* has the language to write in (23 of
+them, or none), the wording and an optional second shortcut, *Dictate and translate*,
+for when you only want it now and then; the top bar menu has the same list of languages.
 
-- **Like a native speaker** rewrites your ideas the way someone who grew up
-  with the language would put them; **Close to what I said** keeps your
-  sentences.
+- **Native** rewrites your ideas the way someone who grew up with the
+  language would put them; **Faithful** keeps your sentences.
 - The whole dictation is written when you stop, not block by block: it goes
   through a language model first. That is the cloud model when you switched
   it on (*Settings › Cloud*, your own key, only the text is sent; about a

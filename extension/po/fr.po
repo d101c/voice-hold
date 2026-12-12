@@ -1350,3 +1350,33 @@ msgstr "Choisissez un modèle de reconnaissance et installez-le : un clic, 140 �
 
 msgid "Choose a speech model, then press Install below."
 msgstr "Choisissez un modèle de reconnaissance, puis appuyez sur Installer ci-dessous."
+
+msgid "No translation: as said"
+msgstr "Pas de traduction : tel que dit"
+
+msgid "Translation: %s"
+msgstr "Traduction : %s"
+
+msgid "Translation: off"
+msgstr "Traduction : désactivée"
+
+msgid "Write my dictations in"
+msgstr "Écrire mes dictées en"
+
+msgid "The language I speak (no translation)"
+msgstr "La langue que je parle (pas de traduction)"
+
+msgid "A second shortcut: what you say with it is translated into the language below, whatever the list above says."
+msgstr "Un second raccourci : ce que vous dites avec lui est traduit dans la langue ci-dessous, quoi que dise la liste ci-dessus."
+
+msgid "Language of that shortcut"
+msgstr "Langue de ce raccourci"
+
+msgid "“Native” rewrites your ideas the way someone who grew up with the language would put them. “Faithful” keeps your sentences."
+msgstr "« Natif » réécrit vos idées comme les dirait quelqu'un qui a grandi avec la langue. « Fidèle » garde vos phrases."
+
+msgid "Native"
+msgstr "Natif"
+
+msgid "Faithful"
+msgstr "Fidèle"
