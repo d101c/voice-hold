@@ -136,7 +136,7 @@ export default class VoiceHoldExtension extends Extension {
             }
             this._welcomeSource = notifySetup({
                 title: _('Voice Hold: one last step'),
-                body: _('Install the speech engine: one click, about 500 MB.'),
+                body: _('Choose a speech model and install it: one click, 140 to 520 MB.'),
                 action: _('Install'),
                 iconName: 'audio-input-microphone-symbolic',
                 onActivate: () => this.openPreferences(),

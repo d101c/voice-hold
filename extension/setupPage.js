@@ -281,7 +281,7 @@ export function buildSetupPage(window, gettext, {components = ['voice'], title =
             banner.title = _('Installing… keep this window open.');
             banner.button_label = null;
         } else if (left.length) {
-            banner.title = _('One click left: press Install below.');
+            banner.title = _('Choose a speech model, then press Install below.');
             banner.button_label = null;
         } else if (state.needLogout) {
             banner.title = _('Installed. Log out and back in once so that GNOME sees the speech engine.');

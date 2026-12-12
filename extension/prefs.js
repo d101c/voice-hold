@@ -107,8 +107,9 @@ export default class VoiceHoldPreferences extends ExtensionPreferences {
         let wanted = pages[parseInt(GLib.getenv('VOICE_HOLD_PREFS_PAGE') ?? '', 10)];
         // The welcome notification ("Try it now") asks for the page with
         // the field to try the dictation in, once.
-        if (settings.get_string('prefs-page') === 'setup') {
-            wanted = setup;
+        const asked = settings.get_string('prefs-page');
+        if (asked === 'setup' || asked === 'modes') {
+            wanted = asked === 'setup' ? setup : modes;
             settings.set_string('prefs-page', '');
         }
         this._engineStatus().then(s => {

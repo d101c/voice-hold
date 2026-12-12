@@ -57,8 +57,8 @@ Second member of the *Hold* family after
 
 ## Install
 
-**One line:** this installs the extension, the speech engine and its models
-(about 500 MB, into your home folder), and says what it will do before doing it:
+**One line:** this installs the extension, the speech engine and its default
+model (about 520 MB, into your home folder), and says what it will do before doing it:
 
 ```bash
 curl -fsSL https://gnome-details.web.app/voice-hold/install.sh | bash -s -- voice-hold
@@ -68,9 +68,9 @@ Log out and back in: a notification says when Voice Hold is ready.
 
 **No terminal:** install the extension, then press `Ctrl`+`Space`
 (or the *Install* button of the notification). The settings open on an
-*Installation* page: one *Install* button downloads the speech engine and its
-models (about 500 MB) into your home folder, and a field lets you try the
-dictation right there.
+*Installation* page: you choose a speech model (see below), one *Install*
+button downloads the speech engine and that model (140 to 520 MB) into your
+home folder, and a field lets you try the dictation right there.
 
 **By hand:** two parts, the engine (a small Python program) and the extension.
 
@@ -79,9 +79,10 @@ pipx install git+https://github.com/d101c/voice-hold#subdirectory=engine
 voice-hold-engine setup
 ```
 
-`setup` downloads the models (~470 MB, 650 MB unpacked, once; every file is
-checked against a pinned SHA-256) and registers the engine as a D-Bus
-service that GNOME Shell starts on demand. `uv tool install` works too.
+`setup` downloads the default speech model (~490 MB, 670 MB unpacked, once;
+every file is checked against a pinned SHA-256) and registers the engine as
+a D-Bus service that GNOME Shell starts on demand; `setup --model light`
+takes a light model instead (see below). `uv tool install` works too.
 Needs Python ≥ 3.12 and PipeWire (any recent GNOME).
 
 Then install the extension from extensions.gnome.org (soon), or from source:
@@ -93,6 +94,45 @@ git clone https://github.com/d101c/voice-hold && cd voice-hold
 
 Log out and back in (Wayland), enable *Voice Hold*, click in a text field,
 hold `Ctrl+Space` and speak.
+
+## Speech models
+
+Nothing is downloaded before you choose. The *Installation* page of the
+settings lists the models, and you can change later: another model is
+fetched on a click, used from the next dictation, and the one you no longer
+want can be deleted there.
+
+| Model | Languages | Download | Memory | Speed | Words wrong, spontaneous French |
+|---|---|---|---|---|---|
+| **Parakeet Ultra** (default) | 25 European languages | 487 MB | about 1.1 GB | 1× | about 1 in 10 |
+| **FastConformer, 4 languages** | English, German, Spanish, French | 107 MB | about 0.5 GB | about 3× faster | about 1 in 4 |
+| **FastConformer, 10 languages** | those four, Belarusian, Croatian, Italian, Polish, Russian, Ukrainian | 107 MB | about 0.5 GB | about 3× faster | about 1 in 3 |
+
+Measured on a 2019 quad-core laptop (i7-8565U, four threads) on recordings of
+meetings; on read speech the light models are much closer to the default
+(French: 9.8 % and 13.7 % of words wrong against 7.9 %). From a terminal:
+`voice-hold-engine setup --model light` (or `light-10`, `ultra`),
+`voice-hold-engine models` lists them and `models --remove NAME` deletes one.
+
+## Translation
+
+Off by default. Speak in your language and the text is written in another
+one: *Settings › Modes › Translation* has the switch, the language (23 of
+them), the wording and an optional second shortcut, *Dictate and translate*,
+for when you only want it now and then; the top bar menu switches it and
+changes the language too.
+
+- **Like a native speaker** rewrites your ideas the way someone who grew up
+  with the language would put them; **Close to what I said** keeps your
+  sentences.
+- The whole dictation is written when you stop, not block by block: it goes
+  through a language model first. That is the cloud model when you switched
+  it on (*Settings › Cloud*, your own key, only the text is sent; about a
+  second), else the local one of the voice commands (about 1.3 GB to
+  download once, five seconds or so a sentence on the same laptop, and a
+  plainer English). Without either, the text is written as said.
+- It adds to the mode of the application: an email dictated in French can
+  come out as an email in English.
 
 ## Requirements and limits
 
@@ -123,10 +163,8 @@ Shortcut, gesture (hold / tap / both), tap threshold, silence timeout, wake
 word, sounds, music pause, text clean-up (hesitations, self-corrections,
 optional polish by the local LLM), vocabulary and replacements, modes per
 application, history, pill (on or off; at the bottom, under the top bar or
-next to the text cursor) and top-bar indicator. The settings page also shows
-the engine status and the install command. The engine's `Speak` method
-(text, language) is there for other programs on the session bus;
-`voice-hold-engine status` lists the installed voices.
+next to the text cursor), translation, speech model and top-bar indicator.
+The settings page also shows the engine status and the install command.
 
 ## How it works
 

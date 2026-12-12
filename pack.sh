@@ -40,6 +40,7 @@ gnome-extensions pack "$SRC" \
   --extra-source=modelState.js \
   --extra-source=panelIndicator.js \
   --extra-source=setup.js \
+  --extra-source=speechModels.js \
   --extra-source=setupPage.js \
   --extra-source=textSink.js \
   --extra-source=usage.js \
