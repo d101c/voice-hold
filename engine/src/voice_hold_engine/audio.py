@@ -19,6 +19,25 @@ KILL_AFTER_S = 1.0
 STDERR_TAIL = 300
 
 
+_raw = None
+
+
+def raw_supported():
+    """Whether pw-record has --raw. PipeWire 1.6 writes an AU file to stdout
+    unless --raw is given (a header, then samples that are big-endian from
+    1.6.12 on); older releases write bare samples and do not know the
+    option. Asked once."""
+    global _raw
+    if _raw is None:
+        try:
+            out = subprocess.run(['pw-record', '--help'], capture_output=True,
+                                 text=True, timeout=5)
+            _raw = '--raw' in out.stdout + out.stderr
+        except (OSError, subprocess.SubprocessError):
+            _raw = False
+    return _raw
+
+
 class MicSource:
     # Named, so that the extension can tell our streams from another
     # application's recording (a call: the wake word pauses meanwhile).
@@ -40,6 +59,8 @@ class MicSource:
         cmd = list(self.CMD)
         if self._target:
             cmd[1:1] = ['--target', self._target]
+        if cmd[0] == 'pw-record' and raw_supported():
+            cmd[1:1] = ['--raw']
         # stderr goes to a temporary file (never a pipe: a chatty process
         # would block on a full pipe) and its tail is reported on failure.
         self._stderr = tempfile.TemporaryFile()

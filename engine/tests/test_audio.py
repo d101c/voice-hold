@@ -92,9 +92,61 @@ def test_target_is_passed(monkeypatch):
         def poll(self):
             return 0
 
+    monkeypatch.setattr('voice_hold_engine.audio.raw_supported', lambda: False)
     monkeypatch.setattr('voice_hold_engine.audio.subprocess.Popen', FakeProc)
     sink = Sink()
     src = MicSource(sink, target='alsa_input.usb-mic')
     src.start()
     assert sink.ended.wait(5)
     assert seen['cmd'][:3] == ['pw-record', '--target', 'alsa_input.usb-mic']
+
+
+def _spawned(monkeypatch, raw, target=''):
+    """The command MicSource.start() runs, without running it."""
+    seen = []
+
+    class Proc:
+        stdout = open('/dev/null', 'rb')
+
+        def wait(self, timeout=None):
+            return 0
+
+        def poll(self):
+            return 0
+
+    monkeypatch.setattr('voice_hold_engine.audio.raw_supported', lambda: raw)
+    monkeypatch.setattr('voice_hold_engine.audio.subprocess.Popen',
+                        lambda cmd, **kw: seen.append(cmd) or Proc())
+    MicSource(Sink(), target=target).start()
+    return seen[0]
+
+
+def test_raw_samples_are_asked_for_when_pw_record_can(monkeypatch):
+    # PipeWire 1.6 writes an AU file to stdout without it (issue 56).
+    cmd = _spawned(monkeypatch, raw=True, target='mic0')
+    assert cmd[0] == 'pw-record' and '--raw' in cmd
+    assert cmd[cmd.index('--target') + 1] == 'mic0'
+    assert cmd[-1] == '-'
+
+
+def test_older_pw_record_is_not_given_raw(monkeypatch):
+    assert '--raw' not in _spawned(monkeypatch, raw=False)
+
+
+def test_raw_support_is_read_from_the_help_text(monkeypatch):
+    import subprocess
+    from voice_hold_engine import audio
+
+    def run(text):
+        monkeypatch.setattr(audio, '_raw', None)
+        monkeypatch.setattr(audio.subprocess, 'run', lambda *a, **k: subprocess.CompletedProcess(a, 0, text, ''))
+        return audio.raw_supported()
+
+    assert run('  -a, --raw     RAW mode\n') is True
+    assert run('  --format      Sample format\n') is False
+
+    def missing(*a, **k):
+        raise FileNotFoundError('pw-record')
+    monkeypatch.setattr(audio, '_raw', None)
+    monkeypatch.setattr(audio.subprocess, 'run', missing)
+    assert audio.raw_supported() is False
