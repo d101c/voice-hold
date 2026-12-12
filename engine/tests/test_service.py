@@ -61,6 +61,8 @@ class FakeRecognizer:
     def loaded(self):
         return self._loaded
 
+    stale = False                   # set by a test: another model was chosen
+
     def load(self):
         if self.fail_load:
             raise RuntimeError('protobuf parsing failed')

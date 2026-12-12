@@ -124,6 +124,7 @@ class Engine:
             'version': Variant('s', __version__),
             'state': Variant('s', self.state),
             'models_ready': Variant('b', not miss),
+            'asr': Variant('s', models.asr_name()),
             'missing': Variant('as', miss),
             'loaded': Variant('b', bool(self._recognizer and self._recognizer.loaded)),
             'load_seconds': Variant('d', self._recognizer.load_seconds if self._recognizer else 0.0),
@@ -257,11 +258,13 @@ class Engine:
         if miss:
             self._fail('models-missing')
             return
+        if self._recognizer is not None and self._recognizer.stale:
+            self.unload()                     # another speech model was chosen
         if self._recognizer is None or not self._recognizer.loaded:
             # Not enough free memory for the speech model: say so instead
             # of pushing the whole desktop into swap.
             from . import memory
-            short = memory.shortage(memory.ASR_NEED_MB)
+            short = memory.shortage(models.need_mb())
             if short:
                 self._fail(f'low-memory:{short}')
                 return
@@ -643,12 +646,14 @@ class Engine:
         if keep >= 0:
             self._idle_unload_s = keep
         try:
+            if self._recognizer is not None and self._recognizer.stale:
+                self.unload()                 # another speech model was chosen
             if self._recognizer is not None and self._recognizer.loaded:
                 return ''
             if models.missing():
                 return 'models-missing'
             from . import memory
-            short = memory.shortage(memory.ASR_NEED_MB)
+            short = memory.shortage(models.need_mb())
             if short:
                 return f'low-memory:{short}'
             from .asr import Recognizer

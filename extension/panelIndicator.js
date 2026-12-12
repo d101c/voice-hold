@@ -15,6 +15,7 @@ import {accentColor} from './accentColor.js';
 import {EngineClient} from './engine.js';
 import {speechLowMemory} from './memoryText.js';
 import {modelState, statusLine} from './modelState.js';
+import {LANGUAGES, languageLabel} from './modes.js';
 
 // Top-bar indicator. The icon tells the state of the speech model
 // (modelState.js): normal when it is in memory and the dictation starts at
@@ -109,6 +110,36 @@ class VoiceHoldIndicator extends PanelMenu.Button {
         this.menu.addMenuItem(this._soundsToggle);
         this._settings.connectObject('changed::sounds', () =>
             this._soundsToggle.setToggleState(this._settings.get_boolean('sounds')), this);
+
+        // Translation: the switch, and the language it writes in.
+        this._languageItems = new Map();
+        this._translateToggle = new PopupMenu.PopupSwitchMenuItem('', this._settings.get_boolean('translate'));
+        this._translateToggle.connectObject('toggled', (_item, state) => {
+            if (this._settings.get_boolean('translate') !== state)
+                this._settings.set_boolean('translate', state);
+        }, this);
+        this.menu.addMenuItem(this._translateToggle);
+        this._languageMenu = new PopupMenu.PopupSubMenuMenuItem(_('Translate into'));
+        this.menu.addMenuItem(this._languageMenu);
+        for (const [code, , label] of LANGUAGES) {
+            const item = new PopupMenu.PopupMenuItem(label);
+            item.connectObject('activate', () => {
+                this._settings.set_string('translate-language', code);
+                this._settings.set_boolean('translate', true);
+            }, this);
+            this._languageMenu.menu.addMenuItem(item);
+            this._languageItems.set(code, item);
+        }
+        const translation = () => {
+            const code = this._settings.get_string('translate-language');
+            this._translateToggle.label.text = _('Translate into %s').format(languageLabel(code));
+            this._translateToggle.setToggleState(this._settings.get_boolean('translate'));
+            for (const [c, item] of this._languageItems)
+                item.setOrnament(c === code ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NONE);
+        };
+        this._settings.connectObject('changed::translate', translation,
+            'changed::translate-language', translation, this);
+        translation();
 
         // The menu closes first, so the paste goes to the window under it.
         this._pasteItem = new PopupMenu.PopupMenuItem(_('Paste the last dictation'));

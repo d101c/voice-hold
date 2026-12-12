@@ -117,6 +117,30 @@
       <summary>Your mode</summary>
       <description>The instruction of the "custom" mode, given to the language model with the dictated text.</description>
     </key>
+    <key name="translate" type="b">
+      <default>false</default>
+      <summary>Translate what is dictated</summary>
+      <description>Write every dictation in translate-language instead of the language spoken. The whole text is written at the end of the dictation, by a language model: the cloud one when it is switched on (only the text is sent), else the local one of the voice commands.</description>
+    </key>
+    <key name="translate-language" type="s">
+      <default>'en'</default>
+      <summary>Language to translate into</summary>
+      <description>Code of the language the dictations are written in when translate is on, or when translate-shortcut starts the dictation (en, fr, de, es…).</description>
+    </key>
+    <key name="translate-style" type="s">
+      <choices>
+        <choice value="native"/>
+        <choice value="faithful"/>
+      </choices>
+      <default>'native'</default>
+      <summary>How the translation is written</summary>
+      <description>native: as an articulate native speaker would put it. faithful: close to the sentences as they were said.</description>
+    </key>
+    <key name="translate-shortcut" type="as">
+      <default>[]</default>
+      <summary>Dictate and translate</summary>
+      <description>Shortcut for a dictation that is translated into translate-language, whatever translate says. Empty: none.</description>
+    </key>
     <key name="history-days" type="i">
       <default>0</default>
       <range min="-1" max="365"/>

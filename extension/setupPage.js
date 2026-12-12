@@ -1,27 +1,95 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import Adw from 'gi://Adw';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 
 import * as Setup from './setup.js';
+import {SPEECH_MODELS, initialSelection, actionFor, firstDownload} from './speechModels.js';
 
-// The "Installation" page of the preferences, as three numbered steps: an
-// Install button with its progress bar, the gesture, and a field to try the
-// dictation in. A banner says what is left. Used by Voice Hold.
+// The "Installation" page of the preferences: the speech model to choose
+// (before installing, and to change afterwards), then three numbered steps:
+// an Install button with its progress bar, the gesture, and a field to try
+// the dictation in. A banner says what is left. Used by Voice Hold.
 //
 // components: 'voice' is the only one; the page stays written per component.
 
 export function buildSetupPage(window, gettext, {components = ['voice'], title = null, shortcut = null, accelerator = null, picture = null} = {}) {
     const _ = gettext;
     const page = new Adw.PreferencesPage({title: title ?? _('Installation'), icon_name: 'system-software-install-symbolic'});
-    const state = {manifest: null, detect: null, busy: null, changed: false, installer: null, needLogout: false};
+    const state = {manifest: null, detect: null, busy: null, changed: false, installer: null, needLogout: false, model: ''};
 
     // -- banner ---------------------------------------------------------------
     const banner = new Adw.Banner({revealed: true, title: _('Checking what is installed…')});
     const bannerGroup = new Adw.PreferencesGroup();
     bannerGroup.add(banner);
     page.add(bannerGroup);
+
+    // -- the speech model ---------------------------------------------------------
+    // Nothing is downloaded before a click: Install fetches the model chosen
+    // here; later, another one can be fetched, used or removed.
+    const modelGroup = new Adw.PreferencesGroup({
+        title: _('Choose your speech model'),
+        description: _('The model listens and writes, on this computer only. Choose before you install; you can change it later, here.'),
+    });
+    page.add(modelGroup);
+    const modelTexts = {
+        'ultra': [_('Parakeet Ultra (recommended)'),
+            _('25 European languages. The most accurate, also when you speak freely: about one word in ten wrong on spontaneous French in our tests.')],
+        'light': [_('FastConformer, 4 languages'),
+            _('English, German, Spanish and French. For a small or older computer: about three times faster. More mistakes when you speak freely (about one word in four in the same tests).')],
+        'light-10': [_('FastConformer, 10 languages'),
+            _('Those four and Belarusian, Croatian, Italian, Polish, Russian and Ukrainian. As light as the 4-language model, a little less accurate (about one word in three).')],
+    };
+    const modelRows = new Map();
+    let firstCheck = null;
+    let settingChecks = false;
+    for (const m of SPEECH_MODELS) {
+        const [title, what] = modelTexts[m.key];
+        const facts = _('%s to download, about %s of memory while you dictate.')
+            .format(Setup.formatSize(m.download), Setup.formatSize(m.memoryMb * 1e6));
+        const check = new Gtk.CheckButton({valign: Gtk.Align.CENTER});
+        if (firstCheck)
+            check.set_group(firstCheck);
+        else
+            firstCheck = check;
+        const row = new Adw.ActionRow({title, subtitle: `${what}\n${facts}`, activatable_widget: check});
+        row.add_prefix(check);
+        const status = new Gtk.Label({valign: Gtk.Align.CENTER, visible: false});
+        status.add_css_class('caption');
+        const download = new Gtk.Button({label: _('Download and use'), valign: Gtk.Align.CENTER, visible: false});
+        download.add_css_class('suggested-action');
+        const remove = new Gtk.Button({icon_name: 'user-trash-symbolic', valign: Gtk.Align.CENTER, visible: false,
+            tooltip_text: _('Delete this model from the computer')});
+        remove.add_css_class('flat');
+        row.add_suffix(status);
+        row.add_suffix(download);
+        row.add_suffix(remove);
+        modelGroup.add(row);
+        modelRows.set(m.id, {row, check, status, download, remove, what, facts});
+        check.connect('toggled', () => {
+            if (!settingChecks && check.active)
+                pickModel(m.id);
+        });
+        download.connect('clicked', () => downloadModel(m.id));
+        remove.connect('clicked', () => {
+            try {
+                Setup.removeModel(Setup.paths(), m.id);
+            } catch (e) {
+                logError(e, 'voice-hold: removing a speech model');
+            }
+            load();
+        });
+    }
+    const modelBar = new Gtk.ProgressBar({show_text: true, hexpand: true, valign: Gtk.Align.CENTER});
+    const modelCancel = new Gtk.Button({icon_name: 'process-stop-symbolic', valign: Gtk.Align.CENTER, tooltip_text: _('Cancel')});
+    modelCancel.add_css_class('flat');
+    const modelProgress = new Gtk.Box({spacing: 8, visible: false, margin_top: 8, margin_start: 12, margin_end: 12});
+    modelProgress.append(modelBar);
+    modelProgress.append(modelCancel);
+    modelGroup.add(modelProgress);
+    modelCancel.connect('clicked', () => state.installer?.cancel());
 
     // -- three steps -----------------------------------------------------------
     // 1 install (the only click), 2 the gesture, 3 a field to try it in.
@@ -108,9 +176,59 @@ export function buildSetupPage(window, gettext, {components = ['voice'], title =
         const tag = state.detect?.python?.tag;
         if (!m || !tag || !m.wheels?.[tag])
             return 0;
-        if (key === 'voice')
-            return m.wheels[tag].voice.reduce((s, i) => s + i.size, 0) + m.voice.models.reduce((s, i) => s + i.size, 0);
+        if (key === 'voice') {
+            const model = (m.voice.speech ?? []).find(x => x.id === state.model);
+            if (model)
+                return m.wheels[tag].voice.reduce((s, i) => s + i.size, 0) + model.size;
+        }
         return 0;
+    };
+
+    // The model rows: which one is selected, in use, installed; what its
+    // buttons offer.
+    const refreshModels = () => {
+        const v = state.detect?.voice;
+        const installed = v?.installed ?? [];
+        const chosen = v?.chosen ?? '';
+        const engine = !!v && v.service !== 'missing';
+        if (!state.model)
+            state.model = initialSelection(installed, chosen);
+        settingChecks = true;
+        for (const [id, r] of modelRows) {
+            r.check.active = state.model === id;
+            const used = v?.inUse === id;
+            const there = installed.includes(id);
+            r.status.label = used ? _('In use') : _('Installed');
+            r.status.visible = used || there;
+            if (used)
+                r.status.add_css_class('success');
+            else
+                r.status.remove_css_class('success');
+            const action = actionFor(id, {installed, chosen, engine});
+            r.download.visible = state.model === id && action === 'download' && state.busy !== 'model';
+            r.download.sensitive = !state.busy;
+            r.remove.visible = there && !used && !state.busy;
+            r.check.sensitive = !state.busy;
+        }
+        settingChecks = false;
+    };
+
+    // A click on a model: remembered for Install; or, with the engine
+    // there, used at once when it is installed (else its row offers the
+    // download).
+    const pickModel = id => {
+        state.model = id;
+        const v = state.detect?.voice;
+        const action = actionFor(id, {
+            installed: v?.installed ?? [], chosen: v?.chosen ?? '', engine: !!v && v.service !== 'missing',
+        });
+        if (action === 'use') {
+            Setup.writeChoice(Setup.paths(), id);
+            state.switched = true;
+            load();
+            return;
+        }
+        refreshRows();
     };
 
     const describe = key => {
@@ -124,13 +242,16 @@ export function buildSetupPage(window, gettext, {components = ['voice'], title =
                 return [_('Installed'), true];
             if (d.voice.service === 'assistant')
                 return [_('Engine present, models missing'), false];
-            const size = sizeOf('voice');
-            return [size ? labels.voice.what + ' ' + _('(%s)').format(Setup.formatSize(size)) : labels.voice.what, false];
+            // The exact size once the list is fetched, else what we know
+            // of the model chosen above.
+            const size = sizeOf('voice') || firstDownload(state.model);
+            return [labels.voice.what + ' ' + _('(%s)').format(Setup.formatSize(size)), false];
         }
         return ['', false];
     };
 
     const refreshRows = () => {
+        refreshModels();
         for (const key of components) {
             const r = rows[key];
             if (state.busy === key)
@@ -165,6 +286,9 @@ export function buildSetupPage(window, gettext, {components = ['voice'], title =
         } else if (state.needLogout) {
             banner.title = _('Installed. Log out and back in once so that GNOME sees the speech engine.');
             banner.button_label = _('Log out now');
+        } else if (state.switched) {
+            banner.title = _('Model changed: it is used from your next dictation.');
+            banner.button_label = null;
         } else if (shortcut) {
             banner.title = _('Ready: hold %s and speak. Try it in the field below.').format(shortcut);
             banner.button_label = null;
@@ -191,19 +315,27 @@ export function buildSetupPage(window, gettext, {components = ['voice'], title =
         refreshRows();
     };
 
-    const fail = (key, e) => {
-        const r = rows[key];
+    const errorText = e => {
         const msg = String(e?.message ?? e);
         const texts = {
             'python3-missing': _('Python 3 not found'),
             'cancelled': _('Cancelled'),
         };
         let text = texts[msg];
+        if (!text && (e?.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED) || /cancell?ed/i.test(msg)))
+            text = _('Cancelled');
         if (!text && msg.startsWith('checksum-mismatch'))
             text = _('A downloaded file is corrupt (%s). Try again.').format(msg.split(':')[1]);
         if (!text && msg.startsWith('python3-'))
             text = _('Unsupported Python (%s)').format(msg.split(':')[1]);
-        r.row.set_subtitle(text ?? _('Failed: %s').format(msg));
+        if (!text && msg.startsWith('model-unknown'))
+            text = _('This model is not in the installation list. Update Voice Hold and try again.');
+        return text ?? _('Failed: %s').format(msg);
+    };
+
+    const fail = (key, e) => {
+        const r = rows[key];
+        r.row.set_subtitle(errorText(e));
         r.row.add_css_class('error');
         r.button.label = _('Try again');
     };
@@ -242,7 +374,7 @@ export function buildSetupPage(window, gettext, {components = ['voice'], title =
             const installer = new Setup.Installer(state.manifest, {progress});
             state.installer = installer;
             if (key === 'voice')
-                await installer.installVoice();
+                await installer.installVoice(state.model);
             state.changed = true;
             // Normally the session bus sees the new service at once; only an
             // unusual bus needs a new session.
@@ -264,6 +396,52 @@ export function buildSetupPage(window, gettext, {components = ['voice'], title =
                 r.button.label = _('Try again');
                 r.button.sensitive = true;
                 r.button.visible = true;
+            }
+        }
+    };
+
+    // Another model for an engine that is there: fetched, checked, unpacked,
+    // then used from the next dictation.
+    const downloadModel = async id => {
+        if (state.busy)
+            return;
+        state.busy = 'model';
+        const r = modelRows.get(id);
+        r.row.remove_css_class('error');
+        r.row.set_subtitle(`${r.what}\n${r.facts}`);
+        modelProgress.visible = true;
+        modelBar.fraction = 0;
+        modelBar.text = _('Starting…');
+        refreshRows();
+        const names = {download: _('Downloading'), verify: _('Checking'), extract: _('Unpacking'), done: _('Done')};
+        const progress = ev => {
+            modelBar.fraction = Math.max(0, Math.min(1, ev.fraction ?? 0));
+            const detail = ev.total ? ` ${Setup.formatSize(ev.done)} / ${Setup.formatSize(ev.total)}` : '';
+            modelBar.text = `${names[ev.step] ?? ev.step}${detail}`;
+        };
+        let error = null;
+        try {
+            if (!state.manifest) {
+                try {
+                    state.manifest = await Setup.fetchManifest();
+                } catch (e) {
+                    throw new Error(_('Could not fetch the installation list (offline?): %s').format(e.message));
+                }
+            }
+            const installer = new Setup.Installer(state.manifest, {progress});
+            state.installer = installer;
+            await installer.installModel(id);
+            state.switched = true;
+        } catch (e) {
+            error = e;
+        } finally {
+            state.busy = null;
+            state.installer = null;
+            modelProgress.visible = false;
+            load();
+            if (error) {
+                r.row.set_subtitle(`${errorText(error)}\n${r.facts}`);
+                r.row.add_css_class('error');
             }
         }
     };

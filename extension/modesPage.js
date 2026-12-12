@@ -9,12 +9,12 @@ import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 
 import {clear, load, prune} from './history.js';
-import {MODES} from './modes.js';
+import {MODES, LANGUAGES, TRANSLATE_STYLES} from './modes.js';
 
 const KEEP = [0, 1, 7, 30, -1];
 const SHOWN = 30;
 
-export function buildModesPage(settings, gettext) {
+export function buildModesPage(settings, gettext, shortcutRow = null) {
     const _ = gettext;
     const page = new Adw.PreferencesPage({title: _('Modes'), icon_name: 'document-edit-symbolic'});
 
@@ -42,6 +42,46 @@ export function buildModesPage(settings, gettext) {
     custom.set_text(settings.get_string('text-mode-custom'));
     custom.connect('apply', () => settings.set_string('text-mode-custom', custom.get_text().trim()));
     group.add(custom);
+
+    // -- translation --
+    const tr = new Adw.PreferencesGroup({
+        title: _('Translation'),
+        description: _('Speak in your language, get the text in another one. The whole dictation is written at the end, by the same language model as the modes: the cloud model when it is switched on (only the text is sent), else the local one of the voice commands. Without either, the text is written as said.'),
+    });
+    page.add(tr);
+    const on = new Adw.SwitchRow({
+        title: _('Translate what I dictate'),
+        subtitle: _('Every dictation is written in the language below. Also in the menu of the top bar icon.'),
+    });
+    settings.bind('translate', on, 'active', 0);
+    tr.add(on);
+    const codes = LANGUAGES.map(l => l[0]);
+    const lang = new Adw.ComboRow({
+        title: _('Translate into'),
+        model: Gtk.StringList.new(LANGUAGES.map(l => l[2])),
+    });
+    lang.set_selected(Math.max(0, codes.indexOf(settings.get_string('translate-language'))));
+    lang.connect('notify::selected', () => {
+        if (settings.get_string('translate-language') !== codes[lang.get_selected()])
+            settings.set_string('translate-language', codes[lang.get_selected()]);
+    });
+    settings.connect('changed::translate-language', () =>
+        lang.set_selected(Math.max(0, codes.indexOf(settings.get_string('translate-language')))));
+    tr.add(lang);
+    const style = new Adw.ComboRow({
+        title: _('Wording'),
+        subtitle: _('“Like a native speaker” rewrites your ideas the way someone who grew up with the language would put them. “Close to what I said” keeps your sentences.'),
+        model: Gtk.StringList.new([_('Like a native speaker'), _('Close to what I said')]),
+    });
+    style.set_selected(Math.max(0, TRANSLATE_STYLES.indexOf(settings.get_string('translate-style'))));
+    style.connect('notify::selected', () => settings.set_string('translate-style', TRANSLATE_STYLES[style.get_selected()]));
+    tr.add(style);
+    if (shortcutRow) {
+        const once = shortcutRow(settings, 'translate-shortcut');
+        once.title = _('Dictate and translate');
+        once.subtitle = _('A second shortcut: what you say with it is translated, the usual shortcut still writes it as said.');
+        tr.add(once);
+    }
 
     // -- history --
     const hist = new Adw.PreferencesGroup({

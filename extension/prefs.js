@@ -89,7 +89,7 @@ export default class VoiceHoldPreferences extends ExtensionPreferences {
             accelerator: shortcut ? accel : null,
         });
         const vocab = buildVocabPage(settings, _);
-        const modes = buildModesPage(settings, _);
+        const modes = buildModesPage(settings, _, (s, key) => this._shortcutRow(s, key));
         window.add(vocab);
         window.add(modes);
         // Optional voice commands: their own page, after those of the

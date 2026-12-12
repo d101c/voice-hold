@@ -17,13 +17,23 @@ import urllib.request
 from pathlib import Path
 
 RELEASES = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/'
-# Speech models, best first. Parakeet TDT 0.6B "Ultra" replaces v3 since
-# 0.4.0: same size and speed, but it no longer slips into English on
-# spontaneous French (bench of 2026-11-11: 10.6 % WER against 42.3 % on
-# meeting speech). An install that only has v3 keeps working with it until
-# `setup` is run again.
+# Speech models. Parakeet TDT 0.6B "Ultra" is the default since 0.4.0: 25
+# European languages, and it does not slip into English on spontaneous
+# French as v3 did (bench of 2026-11-11: 10.6 % WER against 42.3 % on
+# meeting speech). The two FastConformer models are the light choice since
+# 0.8.0: a fifth of the download, less than half the memory and three times
+# the speed, for fewer languages and more errors on spontaneous speech
+# (same bench, i7-8565U, 4 threads; WER on meetings / read French / read
+# English: Ultra 10.6 / 7.9 / 5.5 %, 4 languages 26.1 / 9.8 / 6.9 %,
+# 10 languages 37.4 / 13.7 / 9.7 %). All are NeMo transducers with the same
+# four files, read by the same code. v3 is no longer installed: an install
+# that only has it keeps working until `setup` is run again.
+#   alias    how `setup --model` names it
+#   need_mb  free memory asked for before loading it (memory.py)
 ASR_MODELS = {
     'sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8': {
+        'alias': 'ultra',
+        'need_mb': 1200,
         'archive_size': 487_134_290,
         'archive_sha256': 'd216b71d7f628b3f2f2a20ee7ead39ff0b075984959eb4bf6ddf8dc8da737c09',
         'files': {
@@ -34,6 +44,8 @@ ASR_MODELS = {
         },
     },
     'sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8': {
+        'alias': 'v3',
+        'need_mb': 1200,
         'archive_size': 487_170_055,
         'archive_sha256': '5793d0fd397c5778d2cf2126994d58e9d56b1be7c04d13c7a15bb1b4eafb16bf',
         'files': {
@@ -43,8 +55,40 @@ ASR_MODELS = {
             'tokens.txt': (93_939, 'd58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d'),
         },
     },
+    # Pins of the two light models: sizes and SHA-256 of a download of
+    # 2026-12-12.
+    'sherpa-onnx-nemo-fast-conformer-transducer-en-de-es-fr-14288-int8': {
+        'alias': 'light',
+        'need_mb': 600,
+        'archive_size': 106_902_947,
+        'archive_sha256': '69416bd0845a8c1e78a110e7a6434fcf94af0c0c905d4d4d288e42d7b013af74',
+        'files': {
+            'encoder.int8.onnx': (131_113_682, '96239f9b95c3aa7cd142b33bb3accaaef9c47299354aa33911192ce0ec05ef6d'),
+            'decoder.int8.onnx': (4_938_904, '035a047b0cbb3419ac3baa02ec9c15dee0fbc1954395c3f3d15602d8ee24d177'),
+            'joiner.int8.onnx': (2_397_367, '769f5e03d0e76bf4c3a9caf2e31e4d815bd476ede8ffc73e07d145998c2004ac'),
+            'tokens.txt': (24_057, '29effa220ddd8fcae96d2d6c78c2e24de4cd9dfaa4ceb86d54dc3d22259c1f93'),
+        },
+    },
+    'sherpa-onnx-nemo-fast-conformer-transducer-be-de-en-es-fr-hr-it-pl-ru-uk-20k-int8': {
+        'alias': 'light-10',
+        'need_mb': 600,
+        'archive_size': 106_546_673,
+        'archive_sha256': '06072bad277f0f4c29cc866d7c62b0e47936da39afafeae453faa925025ccad6',
+        'files': {
+            'encoder.int8.onnx': (131_113_588, '0d7bdc422e47f2d6d0f441f1a9e3c555590c6d027c8a2ff5a47dceab8c4ea9b9'),
+            'decoder.int8.onnx': (4_938_903, '5d4284672cf653c886e7272b56a62729d588d42151c49218a34f5042fded2049'),
+            'joiner.int8.onnx': (2_397_368, '7c166500bfa503a26a0e8ac7245da12be07298a92aa5a4b565a334ee6109d166'),
+            'tokens.txt': (24_057, 'bc7068b51c00a995dd9562385768b45a9f8ca41fffa5cb11137bdbcc04e7f6f0'),
+        },
+    },
 }
-ASR_NAME = next(iter(ASR_MODELS))      # the one `setup` installs
+ASR_NAME = next(iter(ASR_MODELS))      # the one `setup` installs when nothing was chosen
+# No longer installed, only still read.
+RETIRED = ('sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8',)
+OFFERED = tuple(n for n in ASR_MODELS if n not in RETIRED)
+# The user's choice: the name of a model, in this file of the models folder
+# (written by `setup --model` and by the extension's Installation page).
+CHOICE_FILE = 'choice'
 VAD_FILE = 'silero_vad.onnx'
 VAD_SIZE = 643_854
 VAD_SHA256 = '9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6'
@@ -76,26 +120,77 @@ def _wrong_size(base, req):
     return out
 
 
-def asr_name(base=None):
-    """The best speech model that is completely installed, else the one
-    `setup` would install."""
+def resolve(name):
+    """The model a name or an alias ('ultra', 'light', 'light-10') stands
+    for, or None."""
+    if name in ASR_MODELS:
+        return name
+    for full, spec in ASR_MODELS.items():
+        if spec['alias'] == name:
+            return full
+    return None
+
+
+def chosen(base=None):
+    """The model the user chose, '' when none was (or the file names one
+    we do not know)."""
+    try:
+        name = ((base or models_dir()) / CHOICE_FILE).read_text().strip()
+    except OSError:
+        return ''
+    return name if name in ASR_MODELS else ''
+
+
+def choose(name, base=None):
     base = base or models_dir()
-    for name in ASR_MODELS:
-        if not any(rel.startswith(name) for rel in _wrong_size(base, _required(name))):
-            return name
-    return ASR_NAME
+    base.mkdir(parents=True, exist_ok=True)
+    (base / CHOICE_FILE).write_text(name + '\n')
+
+
+def installed(base=None):
+    """Speech models completely there, in catalogue order."""
+    base = base or models_dir()
+    return [name for name in ASR_MODELS
+            if not any(rel.startswith(name) for rel in _wrong_size(base, _required(name)))]
+
+
+def asr_name(base=None):
+    """The speech model in use: the chosen one when it is completely
+    installed, else the first installed one, else the one `setup` would
+    install."""
+    base = base or models_dir()
+    there = installed(base)
+    want = chosen(base)
+    if want in there:
+        return want
+    if there:
+        return there[0]
+    return want or ASR_NAME
+
+
+def need_mb(base=None):
+    """Free memory to ask for before loading the model in use."""
+    return ASR_MODELS[asr_name(base)]['need_mb']
 
 
 def upgrade_available(base=None):
-    """True when an older speech model is in use and `setup` would fetch a
-    better one."""
-    return asr_name(base) != ASR_NAME
+    """True when the model in use is one `setup` no longer installs."""
+    return asr_name(base) in RETIRED
 
 
 def missing(base=None):
     """Files absent or not of the expected size, for the model in use."""
     base = base or models_dir()
     return _wrong_size(base, _required(asr_name(base)))
+
+
+def remove(name, base=None):
+    """Delete an installed speech model. Not the one in use."""
+    base = base or models_dir()
+    if name not in ASR_MODELS or name == asr_name(base):
+        return False
+    shutil.rmtree(base / name, ignore_errors=True)
+    return True
 
 
 def sha256_of(path):
@@ -188,38 +283,46 @@ def _safe_extract(archive, dest):
         tar.extractall(dest, filter='data')
 
 
-def setup(base=None, log=None):
-    """Download what is missing (and the current speech model when an older
-    one is installed). Returns the list of files still missing."""
+def setup(base=None, log=None, name=None):
+    """Download what is missing for the speech model `name` (else the
+    chosen one, else the default) and the VAD. A `name` given becomes the
+    choice. Returns the list of files still missing."""
     base = base or models_dir()
     log = log or (lambda s: (sys.stderr.write(s), sys.stderr.flush()))
     base.mkdir(parents=True, exist_ok=True)
-    spec = ASR_MODELS[ASR_NAME]
-    if any(rel.startswith(ASR_NAME) for rel in _wrong_size(base, _required(ASR_NAME))):
-        log(f'Downloading {ASR_NAME} (~465 MB, 650 MB once unpacked)...\n')
+    target = name or chosen(base) or ASR_NAME
+    if target not in OFFERED:
+        target = ASR_NAME
+    spec = ASR_MODELS[target]
+    if any(rel.startswith(target) for rel in _wrong_size(base, _required(target))):
+        unpacked = sum(size for size, _sha in spec['files'].values())
+        log(f'Downloading {target} (~{spec["archive_size"] // 1_000_000} MB, '
+            f'{unpacked // 1_000_000} MB once unpacked)...\n')
         with tempfile.TemporaryDirectory(dir=base) as tmp:
-            archive = Path(tmp) / (ASR_NAME + '.tar.bz2')
+            archive = Path(tmp) / (target + '.tar.bz2')
             _fetch(RELEASES + archive.name, archive, log, size=spec['archive_size'], sha256=spec['archive_sha256'])
             log('  extracting...\n')
             _safe_extract(archive, Path(tmp))
             archive.unlink()
-            extracted = Path(tmp) / ASR_NAME
+            extracted = Path(tmp) / target
             # Only the files we use: no sample WAVs, no fp32 weights.
             shutil.rmtree(extracted / 'test_wavs', ignore_errors=True)
             for p in extracted.glob('*.onnx'):
                 if '.int8.' not in p.name:
                     p.unlink()
-            bad = [rel for rel in verify(Path(tmp), ASR_NAME) if rel.startswith(ASR_NAME)]
+            bad = [rel for rel in verify(Path(tmp), target) if rel.startswith(target)]
             if bad:
                 raise RuntimeError(f'extracted files do not match the pinned checksums: {", ".join(bad)}')
-            target = base / ASR_NAME
-            if target.exists():
-                shutil.rmtree(target)
-            extracted.rename(target)
-        # The model it replaces is 650 MB nobody reads any more.
-        for old in ASR_MODELS:
-            if old != ASR_NAME:
-                shutil.rmtree(base / old, ignore_errors=True)
+            dest = base / target
+            if dest.exists():
+                shutil.rmtree(dest)
+            extracted.rename(dest)
+    if name:
+        choose(target, base)
+    # A retired model is 650 MB nobody reads any more.
+    if target in installed(base):
+        for old in RETIRED:
+            shutil.rmtree(base / old, ignore_errors=True)
     if _wrong_size(base, {VAD_FILE: (VAD_SIZE, VAD_SHA256)}):
         log(f'Downloading {VAD_FILE}...\n')
         _fetch(RELEASES + VAD_FILE, base / VAD_FILE, log, size=VAD_SIZE, sha256=VAD_SHA256)

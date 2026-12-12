@@ -58,6 +58,77 @@ export function instructionFor(mode, customPrompt = '') {
     return INSTRUCTIONS[mode] ?? '';
 }
 
+// -- translation ---------------------------------------------------------------
+// Speak in one language, get the text in another: the same language model
+// as the modes writes the whole dictation in the target language. Each
+// entry: code, the name given to the model, the name shown in the menus.
+export const LANGUAGES = [
+    ['en', 'English', 'English'],
+    ['fr', 'French', 'Français'],
+    ['de', 'German', 'Deutsch'],
+    ['es', 'Spanish', 'Español'],
+    ['it', 'Italian', 'Italiano'],
+    ['pt', 'Portuguese', 'Português'],
+    ['nl', 'Dutch', 'Nederlands'],
+    ['pl', 'Polish', 'Polski'],
+    ['sv', 'Swedish', 'Svenska'],
+    ['da', 'Danish', 'Dansk'],
+    ['nb', 'Norwegian', 'Norsk'],
+    ['fi', 'Finnish', 'Suomi'],
+    ['cs', 'Czech', 'Čeština'],
+    ['ro', 'Romanian', 'Română'],
+    ['el', 'Greek', 'Ελληνικά'],
+    ['hu', 'Hungarian', 'Magyar'],
+    ['uk', 'Ukrainian', 'Українська'],
+    ['ru', 'Russian', 'Русский'],
+    ['tr', 'Turkish', 'Türkçe'],
+    ['ar', 'Arabic', 'العربية'],
+    ['zh', 'Chinese', '中文'],
+    ['ja', 'Japanese', '日本語'],
+    ['ko', 'Korean', '한국어'],
+];
+export const TRANSLATE_STYLES = ['native', 'faithful'];
+
+export function languageName(code) {
+    return LANGUAGES.find(l => l[0] === code)?.[1] ?? '';
+}
+
+export function languageLabel(code) {
+    return LANGUAGES.find(l => l[0] === code)?.[2] ?? code;
+}
+
+// The instruction that puts a dictation into `code`. 'native': written as
+// someone who grew up with the language would put it; 'faithful': close to
+// the sentences as they were said. '' for a language we do not know.
+export function translateInstruction(code, style = 'native') {
+    const name = languageName(code);
+    if (!name)
+        return '';
+    const common = `The text was dictated, in any language, by someone who may not be a native ${name} ` +
+        `speaker. Drop hesitations, false starts and repetitions, and when the speaker changes their mind ` +
+        `about a word, a name or a date, keep only the last version. Keep every idea, name, number and ` +
+        `technical term; add nothing and explain nothing. If the text is already in ${name}, only fix it. ` +
+        `Your whole answer is in ${name}.`;
+    if (style === 'faithful') {
+        return `Translate this text into ${name}. Stay close to the sentences as they were said, in ` +
+            `correct ${name}, with the same tone and level of formality. ${common}`;
+    }
+    return `Write this text in ${name} the way an articulate native ${name} speaker would naturally ` +
+        `put it: idiomatic wording and sentence structure, not a word-for-word translation, with the ` +
+        `same meaning, tone and level of formality. ${common}`;
+}
+
+// A mode and a translation together: the mode shapes the text, and the
+// result is in the target language.
+export function withTranslation(instruction, code, style = 'native') {
+    const translate = translateInstruction(code, style);
+    if (!translate)
+        return instruction ?? '';
+    if (!instruction)
+        return translate;
+    return `${instruction} Then: ${translate}`;
+}
+
 // What cleans a block after the rules: 'rules' (nothing more), 'local' (the
 // language model on this computer) or 'cloud' (the fast cloud model).
 // The old `polish` switch, still on, means local. The cloud only counts
