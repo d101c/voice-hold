@@ -18,7 +18,7 @@ import {VocabLearner, learned} from './vocabLearn.js';
 import {MediaPause} from './media.js';
 import {cleanupMode} from './modes.js';
 import {getMixerControl} from 'resource:///org/gnome/shell/ui/status/volume.js';
-import {categoryOf, instructionFor, withTranslation, languageLabel} from './modes.js';
+import {categoryOf, instructionFor, withTranslation, languageLabel, languageName} from './modes.js';
 import {Paster} from './paste.js';
 import {isTerminal} from './pasteKeys.js';
 import {Cues} from './sounds.js';
@@ -369,9 +369,12 @@ export class Dictation {
         };
         this._translateOnce = false;
         if (session.translate) {
-            session.instruction = withTranslation(session.instruction,
-                this._settings.get_string('translate-language'),
-                this._settings.get_string('translate-style'));
+            const code = this._settings.get_string('translate-language');
+            const style = this._settings.get_string('translate-style');
+            // What the local model needs to translate in its own way.
+            session.translation = {language: languageName(code), style, mode: session.instruction};
+            session.instruction = withTranslation(session.instruction, code, style);
+            session.translate = !!session.translation.language;
         }
         // Words held back until the end: no field to write into, or a mode.
         // "Accuracy first": the words show grey in the field while you speak,
@@ -892,7 +895,8 @@ export class Dictation {
             this._hud.show(session.translate
                 ? this._('Translating into %s…').format(languageLabel(this._settings.get_string('translate-language')))
                 : this._('Rewriting…'), 'loading');
-        const out = ((await this._engine?.rewrite(said, session.instruction, this._cloud())) || '').trim();
+        const out = ((await this._engine?.rewrite(said, session.instruction, this._cloud(),
+            session.translate ? session.translation : null)) || '').trim();
         if (!this._hud)
             return;
         const text = out || said;
