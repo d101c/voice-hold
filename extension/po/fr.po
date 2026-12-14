@@ -1260,3 +1260,159 @@ msgstr "C'est tout. Ça marche de la même façon partout où vous écrivez : cl
 
 msgid "Choose a shortcut in the preferences"
 msgstr "Choisissez un raccourci dans les préférences"
+
+msgid "Translating into %s…"
+msgstr "Traduction en %s…"
+
+msgid "Every dictation is written in the language below. Also in the menu of the top bar icon."
+msgstr "Chaque dictée est écrite dans la langue ci-dessous. Aussi dans le menu de l'icône de la barre du haut."
+
+msgid "Translate into"
+msgstr "Traduire en"
+
+msgid "Wording"
+msgstr "Formulation"
+
+msgid "“Like a native speaker” rewrites your ideas the way someone who grew up with the language would put them. “Close to what I said” keeps your sentences."
+msgstr "« Comme un natif » réécrit vos idées comme les dirait quelqu'un qui a grandi avec la langue. « Proche de ce que j'ai dit » garde vos phrases."
+
+msgid "Like a native speaker"
+msgstr "Comme un natif"
+
+msgid "Close to what I said"
+msgstr "Proche de ce que j'ai dit"
+
+msgid "Dictate and translate"
+msgstr "Dicter et traduire"
+
+msgid "A second shortcut: what you say with it is translated, the usual shortcut still writes it as said."
+msgstr "Un second raccourci : ce que vous dites avec lui est traduit, le raccourci habituel l'écrit toujours tel que dit."
+
+msgid "Translate into %s"
+msgstr "Traduire en %s"
+
+msgid "Translation"
+msgstr "Traduction"
+
+msgid "Speak in your language, get the text in another one. The whole dictation is written at the end, by a language model: one that runs on this computer, or the cloud model. Without either, the text is written as said."
+msgstr "Parlez dans votre langue, le texte s'écrit dans une autre. Toute la dictée est écrite à la fin, par un modèle de langue : celui qui tourne sur cet ordinateur, ou celui du cloud. Sans l'un ni l'autre, le texte est écrit tel que dit."
+
+msgid "Translate what I dictate"
+msgstr "Traduire ce que je dicte"
+
+msgid "No language model to translate: written as said (Settings › Modes)"
+msgstr "Pas de modèle de langue pour traduire : écrit tel que dit (Réglages › Modes)"
+
+msgid "Choose your speech model"
+msgstr "Choisissez votre modèle de reconnaissance"
+
+msgid "The model listens and writes, on this computer only. Choose before you install; you can change it later, here."
+msgstr "Le modèle écoute et écrit, sur cet ordinateur seulement. Choisissez avant d'installer ; vous pourrez en changer plus tard, ici."
+
+msgid "Parakeet Ultra (recommended)"
+msgstr "Parakeet Ultra (recommandé)"
+
+msgid "25 European languages. The most accurate, also when you speak freely: about one word in ten wrong on spontaneous French in our tests."
+msgstr "25 langues européennes. Le plus précis, y compris quand vous parlez librement : environ un mot faux sur dix en français spontané dans nos essais."
+
+msgid "FastConformer, 4 languages"
+msgstr "FastConformer, 4 langues"
+
+msgid "English, German, Spanish and French. For a small or older computer: about three times faster. More mistakes when you speak freely (about one word in four in the same tests)."
+msgstr "Anglais, allemand, espagnol et français. Pour un ordinateur modeste ou ancien : environ trois fois plus rapide. Plus d'erreurs quand vous parlez librement (environ un mot sur quatre dans les mêmes essais)."
+
+msgid "FastConformer, 10 languages"
+msgstr "FastConformer, 10 langues"
+
+msgid "Those four and Belarusian, Croatian, Italian, Polish, Russian and Ukrainian. As light as the 4-language model, a little less accurate (about one word in three)."
+msgstr "Ces quatre-là et le biélorusse, le croate, l'italien, le polonais, le russe et l'ukrainien. Aussi léger que le modèle 4 langues, un peu moins précis (environ un mot sur trois)."
+
+msgid "%s to download, about %s of memory while you dictate."
+msgstr "%s à télécharger, environ %s de mémoire pendant la dictée."
+
+msgid "Delete this model from the computer"
+msgstr "Supprimer ce modèle de l'ordinateur"
+
+msgid "In use"
+msgstr "Utilisé"
+
+msgid "Download and use"
+msgstr "Télécharger et utiliser"
+
+msgid "Model changed: it is used from your next dictation."
+msgstr "Modèle changé : il sert dès votre prochaine dictée."
+
+msgid "This model is not in the installation list. Update Voice Hold and try again."
+msgstr "Ce modèle n'est pas dans la liste d'installation. Mettez Voice Hold à jour et réessayez."
+
+msgid "Choose a speech model and install it: one click, 140 to 520 MB."
+msgstr "Choisissez un modèle de reconnaissance et installez-le : un clic, 140 à 520 Mo."
+
+msgid "Choose a speech model, then press Install below."
+msgstr "Choisissez un modèle de reconnaissance, puis appuyez sur Installer ci-dessous."
+
+msgid "No translation: as said"
+msgstr "Pas de traduction : tel que dit"
+
+msgid "Translation: %s"
+msgstr "Traduction : %s"
+
+msgid "Translation: off"
+msgstr "Traduction : désactivée"
+
+msgid "Write my dictations in"
+msgstr "Écrire mes dictées en"
+
+msgid "The language I speak (no translation)"
+msgstr "La langue que je parle (pas de traduction)"
+
+msgid "A second shortcut: what you say with it is translated into the language below, whatever the list above says."
+msgstr "Un second raccourci : ce que vous dites avec lui est traduit dans la langue ci-dessous, quoi que dise la liste ci-dessus."
+
+msgid "Language of that shortcut"
+msgstr "Langue de ce raccourci"
+
+msgid "“Native” rewrites your ideas the way someone who grew up with the language would put them. “Faithful” keeps your sentences."
+msgstr "« Natif » réécrit vos idées comme les dirait quelqu'un qui a grandi avec la langue. « Fidèle » garde vos phrases."
+
+msgid "Native"
+msgstr "Natif"
+
+msgid "Faithful"
+msgstr "Fidèle"
+
+msgid "Translate with"
+msgstr "Traduire avec"
+
+msgid "This computer"
+msgstr "Cet ordinateur"
+
+msgid "The cloud model"
+msgstr "Le modèle du cloud"
+
+msgid "Language model on this computer"
+msgstr "Modèle de langue sur cet ordinateur"
+
+msgid "Download"
+msgstr "Télécharger"
+
+msgid "Nothing leaves this computer. Slower, and less sure with numbers."
+msgstr "Rien ne sort de cet ordinateur. Plus lent, et moins sûr avec les chiffres."
+
+msgid "Faster and more accurate. Only the text is sent, never your voice."
+msgstr "Plus rapide et plus juste. Seul le texte est envoyé, jamais votre voix."
+
+msgid "Not set up yet: switch the cloud model on with an Anthropic key (Cloud page). Until then this computer translates."
+msgstr "Pas encore réglé : activez le modèle du cloud avec une clé Anthropic (page Cloud). En attendant, c'est cet ordinateur qui traduit."
+
+msgid "Not downloaded yet: about 1.3 GB, and about 2 GB of memory while it translates. The translation needs it."
+msgstr "Pas encore téléchargé : environ 1,3 Go, et environ 2 Go de mémoire pendant qu'il traduit. La traduction en a besoin."
+
+msgid "Downloading… keep this window open."
+msgstr "Téléchargement… gardez cette fenêtre ouverte."
+
+msgid "Enter finishes a hands-free dictation"
+msgstr "Entrée termine une dictée mains libres"
+
+msgid "The last words are written and that Enter is not typed. Shift+Enter still makes a new line; Escape cancels."
+msgstr "Les derniers mots sont écrits et cette Entrée n'est pas tapée. Maj+Entrée fait toujours un retour à la ligne ; Échap annule."

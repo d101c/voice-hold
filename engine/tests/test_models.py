@@ -10,6 +10,7 @@ from voice_hold_engine import models
 
 
 OLD = 'sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8'
+LIGHT = 'sherpa-onnx-nemo-fast-conformer-transducer-en-de-es-fr-14288-int8'
 
 
 def _sha(data):
@@ -32,27 +33,37 @@ def pinned(monkeypatch, tmp_path):
         'tokens.txt': b'<blk>\na\nb\n',
         'encoder.onnx': b'F' * 5000,          # fp32 bulk: must be dropped
     }
-    buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode='w:bz2') as tar:
-        for name, data in files.items():
-            ti = tarfile.TarInfo(f'{models.ASR_NAME}/{name}')
-            ti.size = len(data)
-            tar.addfile(ti, io.BytesIO(data))
-        ti = tarfile.TarInfo(f'{models.ASR_NAME}/test_wavs/en.wav')
-        ti.size = 4
-        tar.addfile(ti, io.BytesIO(b'RIFF'))
-    archive = buf.getvalue()
+    def packed(name):
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode='w:bz2') as tar:
+            for fname, data in files.items():
+                ti = tarfile.TarInfo(f'{name}/{fname}')
+                ti.size = len(data)
+                tar.addfile(ti, io.BytesIO(data))
+            ti = tarfile.TarInfo(f'{name}/test_wavs/en.wav')
+            ti.size = 4
+            tar.addfile(ti, io.BytesIO(b'RIFF'))
+        return buf.getvalue()
+
+    archives = {name: packed(name) for name in (models.ASR_NAME, LIGHT)}
+    archive = archives[models.ASR_NAME]
     vad = b'V' * 300
-    served = {models.RELEASES + models.ASR_NAME + '.tar.bz2': archive, models.RELEASES + models.VAD_FILE: vad}
+    served = {models.RELEASES + name + '.tar.bz2': data for name, data in archives.items()}
+    served[models.RELEASES + models.VAD_FILE] = vad
 
     monkeypatch.setattr(models, 'VAD_SIZE', len(vad))
     monkeypatch.setattr(models, 'VAD_SHA256', _sha(vad))
-    spec = lambda: {
-        'archive_size': len(archive), 'archive_sha256': _sha(archive),
+    spec = lambda name, alias, need: {
+        'alias': alias, 'need_mb': need,
+        'archive_size': len(archives.get(name, archive)), 'archive_sha256': _sha(archives.get(name, archive)),
         'files': {n: (len(files[n]), _sha(files[n]))
                   for n in ('encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt')},
     }
-    monkeypatch.setattr(models, 'ASR_MODELS', {models.ASR_NAME: spec(), OLD: spec()})
+    monkeypatch.setattr(models, 'ASR_MODELS', {
+        models.ASR_NAME: spec(models.ASR_NAME, 'ultra', 1200),
+        OLD: spec(OLD, 'v3', 1200),
+        LIGHT: spec(LIGHT, 'light', 600),
+    })
 
     class Resp(io.BytesIO):
         headers = {'Content-Length': '0'}
@@ -199,11 +210,53 @@ def test_older_model_keeps_working_until_setup(pinned):
     assert not (base / OLD).exists()                      # ...and drops the old weights
 
 
+def test_a_light_model_can_be_chosen_instead_of_the_default(pinned):
+    base, _ = pinned
+    assert models.setup(base, lambda s: None, LIGHT) == []
+    assert models.chosen(base) == LIGHT and models.asr_name(base) == LIGHT
+    assert models.installed(base) == [LIGHT], 'the default was never downloaded'
+    assert LIGHT in models.asr_paths(base)['encoder']
+    assert models.need_mb(base) == 600
+    assert models.setup(base, lambda s: None) == [], 'setup alone keeps the choice'
+    assert models.installed(base) == [LIGHT]
+
+
+def test_switching_model_keeps_the_other_until_removed(pinned):
+    base, _ = pinned
+    assert models.setup(base, lambda s: None) == []
+    assert models.chosen(base) == '' and models.asr_name(base) == models.ASR_NAME
+    assert models.setup(base, lambda s: None, LIGHT) == []
+    assert models.asr_name(base) == LIGHT
+    assert set(models.installed(base)) == {models.ASR_NAME, LIGHT}
+    assert not models.remove(LIGHT, base), 'the model in use stays'
+    assert models.remove(models.ASR_NAME, base)
+    assert models.installed(base) == [LIGHT]
+
+
+def test_a_choice_that_is_not_installed_does_not_break_what_works(pinned):
+    base, _ = pinned
+    assert models.setup(base, lambda s: None) == []
+    models.choose(LIGHT, base)                       # chosen, not downloaded yet
+    assert models.asr_name(base) == models.ASR_NAME and models.missing(base) == []
+    (base / models.CHOICE_FILE).write_text('no-such-model\n')
+    assert models.chosen(base) == '' and models.asr_name(base) == models.ASR_NAME
+
+
+def test_names_and_aliases_resolve():
+    assert models.resolve('ultra') == models.ASR_NAME
+    assert models.resolve('light').endswith('en-de-es-fr-14288-int8')
+    assert models.resolve('light-10').endswith('20k-int8')
+    assert models.resolve(models.ASR_NAME) == models.ASR_NAME
+    assert models.resolve('whisper') is None
+    assert models.ASR_NAME in models.OFFERED and OLD in models.RETIRED and OLD not in models.OFFERED
+
+
 def test_real_pins_are_well_formed():
     assert len(models.VAD_SHA256) == 64
     assert models.ASR_NAME.endswith('ultra-int8')
     for name, spec in models.ASR_MODELS.items():
-        assert len(spec['archive_sha256']) == 64 and spec['archive_size'] > 400_000_000, name
+        assert len(spec['archive_sha256']) == 64 and spec['archive_size'] > 100_000_000, name
+        assert spec['alias'] and spec['need_mb'] >= 500, name
         assert set(spec['files']) == {'encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt'}
         for f, (size, sha) in spec['files'].items():
             assert size > 0 and len(sha) == 64, f

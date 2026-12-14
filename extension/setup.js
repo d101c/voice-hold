@@ -4,6 +4,8 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
 
+import {DEFAULT_MODEL, KNOWN, MODEL_FILES, modelInUse} from './speechModels.js';
+
 // The setup assistant's logic for Voice Hold (the extension carries a copy;
 // the source of truth is github.com/d101c/hold-setup).
 //
@@ -20,7 +22,7 @@ import Soup from 'gi://Soup?version=3.0';
 
 // Pinned on a release tag of hold-setup, never on a moving branch. Read only
 // after a click on Install.
-export const MANIFEST_URL = 'https://raw.githubusercontent.com/d101c/hold-setup/v0.9.5/manifest.json';
+export const MANIFEST_URL = 'https://raw.githubusercontent.com/d101c/hold-setup/v0.10-pre1/manifest.json';
 const CHUNK = 256 * 1024;
 
 export function dataDir() {
@@ -83,47 +85,74 @@ function serviceState(p, busName, module) {
     }
 }
 
-function modelsPresent(p, manifest) {
-    for (const m of manifest?.voice?.models ?? []) {
-        if (m.extract) {
-            if (!exists(GLib.build_filenamev([p.models, m.dir])))
-                return false;
-        } else {
-            const f = GLib.build_filenamev([p.models, m.name]);
-            if (!exists(f))
-                return false;
-            try {
-                const size = Gio.File.new_for_path(f).query_info('standard::size', 0, null).get_size();
-                if (size !== m.size)
-                    return false;
-            } catch {
-                return false;
-            }
-        }
-    }
-    return true;
+// -- speech models ---------------------------------------------------------------
+
+// The speech models whose folder holds every file (speechModels.js).
+export function installedModels(p) {
+    return KNOWN.filter(id => MODEL_FILES.every(f => exists(GLib.build_filenamev([p.models, id, f]))));
 }
 
-// Without the manifest the file names are unknown: the folder only has to hold
-// something. The complete check runs once the manifest is fetched.
-function modelsDirUsed(p) {
+// The model the user chose: the engine reads the same file (models.py).
+export function chosenModel(p) {
     try {
-        const e = Gio.File.new_for_path(p.models).enumerate_children('standard::name', 0, null);
-        const any = e.next_file(null) !== null;
-        e.close(null);
-        return any;
+        const [, bytes] = GLib.file_get_contents(GLib.build_filenamev([p.models, 'choice']));
+        const name = new TextDecoder().decode(bytes).trim();
+        return KNOWN.includes(name) ? name : '';
     } catch {
-        return false;
+        return '';
     }
+}
+
+export function writeChoice(p, id) {
+    GLib.mkdir_with_parents(p.models, 0o755);
+    GLib.file_set_contents(GLib.build_filenamev([p.models, 'choice']), `${id}\n`);
+}
+
+// Delete an installed model's folder (its files only: the folder is flat).
+export function removeModel(p, id) {
+    if (!KNOWN.includes(id))
+        return;
+    const dir = Gio.File.new_for_path(GLib.build_filenamev([p.models, id]));
+    const wipe = folder => {
+        const e = folder.enumerate_children('standard::name,standard::type', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+        let info;
+        while ((info = e.next_file(null)) !== null) {
+            const child = folder.get_child(info.get_name());
+            if (info.get_file_type() === Gio.FileType.DIRECTORY)
+                wipe(child);
+            child.delete(null);
+        }
+        e.close(null);
+    };
+    try {
+        wipe(dir);
+        dir.delete(null);
+    } catch (e) {
+        if (!e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND))
+            throw e;
+    }
+}
+
+function vadPresent(p) {
+    return exists(GLib.build_filenamev([p.models, 'silero_vad.onnx']));
 }
 
 // Synchronous, cheap: what is installed where.
 export function detect(manifest, base = dataDir()) {
     const p = paths(base);
     const voice = serviceState(p, manifest?.voice?.bus_name ?? 'org.griffit.VoiceHold', manifest?.voice?.module ?? 'voice_hold_engine');
+    const installed = installedModels(p);
+    const chosen = chosenModel(p);
     return {
         python: systemPython(),
-        voice: {service: voice, models: manifest ? modelsPresent(p, manifest) : modelsDirUsed(p)},
+        voice: {
+            service: voice,
+            // Something to dictate with: a complete model and the VAD.
+            models: installed.length > 0 && vadPresent(p),
+            installed,
+            chosen,
+            inUse: modelInUse(installed, chosen),
+        },
     };
 }
 
@@ -338,22 +367,38 @@ export class Installer {
         }
     }
 
-    async installVoice() {
-        this._needPython();
-        const m = this.manifest;
-        const wheels = m.wheels[this.python.tag].voice;
-        const files = await this._fetchAll(wheels, {start: 0, span: 0.08});
-        await this._unpackWheels(files, {start: 0.08, span: 0.04});
-        const models = m.voice.models;
-        const archives = await this._fetchAll(models, {start: 0.12, span: 0.78});
+    // What to download for the speech model `id`: its archive, and the
+    // VAD when it is not there yet. An older list has no `speech` section:
+    // it only knows the default model.
+    _modelItems(id) {
+        const voice = this.manifest.voice;
+        const all = voice.models ?? [];
+        const model = (voice.speech ?? []).find(m => m.id === id) ??
+            all.find(m => m.extract && m.dir === id);
+        if (!model)
+            throw new Error(`model-unknown:${id}`);
+        const vad = voice.vad ?? all.find(m => !m.extract);
+        const items = [model];
+        if (vad && !vadPresent(this.p))
+            items.push(vad);
+        return items;
+    }
+
+    // Fetch and put in place the speech model `id`, between `start` and
+    // `start + span` of the progress bar, then make it the choice.
+    async _installModel(id, start, span) {
+        const models = this._modelItems(id);
+        const archives = await this._fetchAll(models, {start, span: span * 0.88});
+        const unpack = start + span * 0.88;
         for (let i = 0; i < models.length; i++) {
             const item = models[i];
             if (item.extract) {
-                // bzip2 is slow (about 90 s for the speech model): keep the bar moving.
-                const start = 0.9 + 0.08 * i / models.length;
-                this.progress({step: 'extract', label: item.name, fraction: start});
+                // bzip2 is slow (about 90 s for the largest model): keep the bar moving.
+                const from = unpack + span * 0.11 * i / models.length;
+                this.progress({step: 'extract', label: item.name, fraction: from});
                 await extract(archives[i], this.p.models, (files, total) => {
-                    this.progress({step: 'extract', label: item.name, fraction: start + 0.08 / models.length * (total ? files / total : 0)});
+                    this.progress({step: 'extract', label: item.name,
+                        fraction: from + span * 0.11 / models.length * (total ? files / total : 0)});
                 }, this.cancellable);
                 GLib.unlink(archives[i]);
             } else {
@@ -361,8 +406,25 @@ export class Installer {
                 Gio.File.new_for_path(archives[i]).move(dest, Gio.FileCopyFlags.OVERWRITE, this.cancellable, null);
             }
         }
+        writeChoice(this.p, id);
+    }
+
+    // The engine and the speech model `id`.
+    async installVoice(id = DEFAULT_MODEL) {
+        this._needPython();
+        const m = this.manifest;
+        const wheels = m.wheels[this.python.tag].voice;
+        const files = await this._fetchAll(wheels, {start: 0, span: 0.08});
+        await this._unpackWheels(files, {start: 0.08, span: 0.04});
+        await this._installModel(id, 0.12, 0.87);
         this.progress({step: 'service', label: m.voice.bus_name, fraction: 0.99});
         writeService(m.voice.bus_name, m.voice.module, this.python, this.p, {VOICE_HOLD_MODELS: this.p.models});
+        this.progress({step: 'done', label: '', fraction: 1});
+    }
+
+    // Another speech model for an engine that is already installed.
+    async installModel(id) {
+        await this._installModel(id, 0, 1);
         this.progress({step: 'done', label: '', fraction: 1});
     }
 }

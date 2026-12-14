@@ -9,8 +9,8 @@ hors-ligne.
 ![Maintenir Ctrl+Espace et parler](docs/demo-dictation.gif)
 
 - **Maintenez `Ctrl+Espace`** et parlez ; relâchez pour arrêter. **Tapez**-le
-  brièvement pour dicter mains libres (un second appui, `Échap` ou quelques
-  secondes de silence arrêtent).
+  brièvement pour dicter mains libres (`Entrée`, un second appui ou quelques
+  secondes de silence terminent ; `Échap` annule).
 - Ou dites le **mot de réveil** (en option, éteint par défaut ; « Hé Kodiak »
   sauf si vous en choisissez un autre) : une dictée mains libres démarre sans
   toucher au clavier. Le mot est reconnu sur votre
@@ -61,7 +61,7 @@ Deuxième membre de la famille *Hold* après
 ## Installation
 
 **En une ligne :** elle installe l'extension, le moteur vocal et ses modèles
-(environ 500 Mo, dans votre dossier personnel), et annonce ce qu'elle va faire
+(environ 520 Mo avec le modèle par défaut, dans votre dossier personnel), et annonce ce qu'elle va faire
 avant de le faire :
 
 ```bash
@@ -73,7 +73,7 @@ Fermez puis rouvrez la session : une notification indique que Voice Hold est pr�
 **Sans terminal :** installez l'extension, puis appuyez sur
 `Ctrl`+`Espace` (ou sur le bouton *Installer* de la notification). Les réglages
 s'ouvrent sur une page *Installation* : un bouton *Installer* télécharge le
-moteur vocal et ses modèles (environ 500 Mo) dans votre dossier personnel, et
+moteur vocal et le modèle que vous choisissez (140 à 520 Mo) dans votre dossier personnel, et
 un champ permet d'essayer la dictée sur place.
 
 **À la main :** deux parties, le moteur (un petit programme Python) et l'extension.
@@ -99,6 +99,45 @@ git clone https://github.com/d101c/voice-hold && cd voice-hold
 
 Déconnectez-vous puis reconnectez-vous (Wayland), activez *Voice Hold*,
 cliquez dans un champ texte, maintenez `Ctrl+Espace` et parlez.
+
+## Modèles de reconnaissance
+
+Rien n'est téléchargé avant votre choix. La page *Installation* des réglages
+liste les modèles, et l'on peut changer ensuite : un autre modèle se
+télécharge d'un clic, sert dès la dictée suivante, et celui dont on ne veut
+plus s'y supprime.
+
+| Modèle | Langues | Téléchargement | Mémoire | Vitesse | Mots faux, français spontané |
+|---|---|---|---|---|---|
+| **Parakeet Ultra** (par défaut) | 25 langues européennes | 487 Mo | environ 1,1 Go | 1× | environ 1 sur 10 |
+| **FastConformer, 4 langues** | anglais, allemand, espagnol, français | 107 Mo | environ 0,5 Go | environ 3× plus rapide | environ 1 sur 4 |
+| **FastConformer, 10 langues** | ces quatre-là, biélorusse, croate, italien, polonais, russe, ukrainien | 107 Mo | environ 0,5 Go | environ 3× plus rapide | environ 1 sur 3 |
+
+Mesuré sur un portable quatre cœurs de 2019 (i7-8565U) avec des
+enregistrements de réunions ; sur de la lecture, les modèles légers sont bien
+plus proches du modèle par défaut. En terminal :
+`voice-hold-engine setup --model light` (ou `light-10`, `ultra`),
+`voice-hold-engine models` les liste et `models --remove NOM` en supprime un.
+
+## Traduction
+
+Désactivée par défaut. Parlez dans votre langue, le texte s'écrit dans une
+autre : *Réglages › Modes › Traduction* contient la langue d'écriture
+(23 au choix, ou aucune), la formulation et un second raccourci facultatif, *Dicter et
+traduire*, pour ne traduire que de temps en temps ; le menu de la barre du
+haut propose la même liste de langues.
+
+- **Natif** réécrit vos idées comme les dirait quelqu'un qui a grandi avec
+  la langue ; **Fidèle** garde vos phrases.
+- Toute la dictée s'écrit quand vous vous arrêtez, pas bloc par bloc : elle
+  passe d'abord par un modèle de langue. Celui du cloud si vous l'avez activé
+  (*Réglages › Cloud*, votre propre clé, seul le texte part ; environ une
+  seconde), sinon le modèle local des commandes vocales (environ 1,3 Go à
+  télécharger une fois, cinq secondes par phrase environ sur ce même
+  portable, et un anglais plus plat). Sans l'un ni l'autre, le texte est
+  écrit tel que dit.
+- Elle s'ajoute au mode de l'application : un e-mail dicté en français peut
+  sortir en e-mail en anglais.
 
 ## Prérequis et limites
 

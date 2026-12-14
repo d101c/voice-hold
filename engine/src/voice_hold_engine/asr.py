@@ -1,5 +1,6 @@
-"""Speech recognition (Parakeet TDT 0.6B int8) and voice activity detection
-(Silero), both through sherpa-onnx."""
+"""Speech recognition (the NeMo transducer chosen in models.py, Parakeet TDT
+0.6B by default) and voice activity detection (Silero), both through
+sherpa-onnx."""
 import ctypes
 import os
 import time
@@ -18,26 +19,35 @@ class Recognizer:
         self._threads = threads or min(4, os.cpu_count() or 2)
         self._base = base
         self._rec = None
+        self.name = ''                 # the model that is loaded
         self.load_seconds = 0.0
 
     @property
     def loaded(self):
         return self._rec is not None
 
+    @property
+    def stale(self):
+        """Loaded, but another model was chosen (or installed) since."""
+        return self._rec is not None and self.name != models.asr_name(self._base)
+
     def load(self):
         if self._rec is not None:
             return
         import sherpa_onnx
+        name = models.asr_name(self._base)
         p = models.asr_paths(self._base)
         t0 = time.perf_counter()
         self._rec = sherpa_onnx.OfflineRecognizer.from_transducer(
             tokens=p['tokens'], encoder=p['encoder'], decoder=p['decoder'],
             joiner=p['joiner'], num_threads=self._threads, sample_rate=SAMPLE_RATE,
             feature_dim=80, model_type='nemo_transducer', decoding_method='greedy_search')
+        self.name = name
         self.load_seconds = time.perf_counter() - t0
 
     def unload(self):
         self._rec = None
+        self.name = ''
 
     def transcribe(self, samples, context=None):
         """Text of `samples`. With `context` (the audio just before them),

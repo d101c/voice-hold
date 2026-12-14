@@ -139,8 +139,10 @@ export class EngineClient {
 
     // `text` rewritten as `instruction` says, by the cloud model when
     // `cloud` is {provider, model}, else the local one. Resolves to the new
-    // text, or '' when no model could (or on any error).
-    rewrite(text, instruction, cloud = null) {
+    // text, or '' when no model could (or on any error). `translate` is
+    // {language, style, mode} when the instruction asks for a translation:
+    // the local model then works from those (rewrite.py in the engine).
+    rewrite(text, instruction, cloud = null, translate = null) {
         return new Promise(resolve => {
             if (!this._proxy) {
                 resolve('');
@@ -150,6 +152,11 @@ export class EngineClient {
             if (cloud) {
                 options['cloud-provider'] = GLib.Variant.new_string(cloud.provider ?? 'anthropic');
                 options['cloud-model'] = GLib.Variant.new_string(cloud.model ?? '');
+            }
+            if (translate?.language) {
+                options['translate-language'] = GLib.Variant.new_string(translate.language);
+                options['translate-style'] = GLib.Variant.new_string(translate.style ?? 'native');
+                options['mode-instruction'] = GLib.Variant.new_string(translate.mode ?? '');
             }
             const args = new GLib.Variant('(ssa{sv})', [text, instruction, options]);
             this._proxy.call('Rewrite', args, Gio.DBusCallFlags.NONE, STOP_TIMEOUT_MS, this._cancellable,

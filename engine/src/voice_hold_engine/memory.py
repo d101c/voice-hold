@@ -4,7 +4,7 @@ swap and the desktop freezes for a long time. So the engines look first and
 refuse with a message the pill can show."""
 import os
 
-ASR_NEED_MB = 1200      # the speech model holds ~1.05 GB once loaded
+ASR_NEED_MB = 1200      # the default speech model holds ~1.05 GB once loaded (models.need_mb())
 LLM_NEED_MB = 2300      # llama-server with Qwen3.5-2B holds ~2.1 GB
 
 

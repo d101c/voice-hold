@@ -119,11 +119,15 @@ class Engine:
         return max(0.0, self._idle_handle.when() - self._loop.time())
 
     def status(self):
+        from . import llamacpp
         miss = models.missing()
         return {
+            # The local language model (modes, translation, commands) is there.
+            'llm': Variant('b', llamacpp.installed()),
             'version': Variant('s', __version__),
             'state': Variant('s', self.state),
             'models_ready': Variant('b', not miss),
+            'asr': Variant('s', models.asr_name()),
             'missing': Variant('as', miss),
             'loaded': Variant('b', bool(self._recognizer and self._recognizer.loaded)),
             'load_seconds': Variant('d', self._recognizer.load_seconds if self._recognizer else 0.0),
@@ -218,7 +222,7 @@ class Engine:
             return
         self._emit('Wake', phrase)
 
-    async def rewrite(self, text, instruction, cloud=None):
+    async def rewrite(self, text, instruction, cloud=None, translate=None):
         """`text` rewritten as `instruction` says (rewrite.py), or '' when
         no language model could do it. On the polish worker: one LLM job at
         a time, and never on the speech decoder's thread."""
@@ -227,7 +231,7 @@ class Engine:
         self._inflight += 1
         try:
             return await self._loop.run_in_executor(
-                self._polish_executor, lambda: rewrite(text, instruction, cloud=cloud))
+                self._polish_executor, lambda: rewrite(text, instruction, cloud=cloud, translate=translate))
         finally:
             self._inflight -= 1
             self._schedule_idle()
@@ -257,11 +261,13 @@ class Engine:
         if miss:
             self._fail('models-missing')
             return
+        if self._recognizer is not None and self._recognizer.stale:
+            self.unload()                     # another speech model was chosen
         if self._recognizer is None or not self._recognizer.loaded:
             # Not enough free memory for the speech model: say so instead
             # of pushing the whole desktop into swap.
             from . import memory
-            short = memory.shortage(memory.ASR_NEED_MB)
+            short = memory.shortage(models.need_mb())
             if short:
                 self._fail(f'low-memory:{short}')
                 return
@@ -643,12 +649,14 @@ class Engine:
         if keep >= 0:
             self._idle_unload_s = keep
         try:
+            if self._recognizer is not None and self._recognizer.stale:
+                self.unload()                 # another speech model was chosen
             if self._recognizer is not None and self._recognizer.loaded:
                 return ''
             if models.missing():
                 return 'models-missing'
             from . import memory
-            short = memory.shortage(memory.ASR_NEED_MB)
+            short = memory.shortage(models.need_mb())
             if short:
                 return f'low-memory:{short}'
             from .asr import Recognizer
@@ -735,13 +743,21 @@ class VoiceHoldInterface(ServiceInterface):
     @method()
     async def Rewrite(self, text: 's', instruction: 's', options: 'a{sv}') -> 's':
         """`text` rewritten as `instruction` says; '' when no language model
-        could. options: cloud (b), cloud-provider, cloud-model."""
+        could. options: cloud (b), cloud-provider, cloud-model; for a
+        translation, translate-language (the English name of the target),
+        translate-style (native | faithful) and mode-instruction (the
+        instruction without the translation), which the local model uses."""
         self._engine.exit_event.clear()
         cloud = None
         if bool(_opt(options, 'cloud', False)):
             cloud = {'provider': str(_opt(options, 'cloud-provider', 'anthropic')),
                      'model': str(_opt(options, 'cloud-model', ''))}
-        return await self._engine.rewrite(text, instruction, cloud)
+        translate = None
+        language = str(_opt(options, 'translate-language', ''))
+        if language:
+            translate = {'language': language, 'style': str(_opt(options, 'translate-style', 'native')),
+                         'mode': str(_opt(options, 'mode-instruction', ''))}
+        return await self._engine.rewrite(text, instruction, cloud, translate)
 
     @method()
     async def Listen(self, options: 'a{sv}') -> 's':

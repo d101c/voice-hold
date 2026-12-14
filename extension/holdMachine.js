@@ -8,7 +8,7 @@
 //   - still held `tapMs` after the activation  -> HOLD mode: releasing the
 //     modifier stops the dictation (like holding Fn on macOS);
 //   - released before `tapMs`                   -> TOGGLE mode: hands-free,
-//     until the shortcut is pressed again, Escape, or a long silence.
+//     until the shortcut is pressed again, Enter, Escape, or a long silence.
 //
 // Inputs are plain events; outputs are action lists the caller executes:
 //   ['start']        begin a session (engine Start)
@@ -79,6 +79,14 @@ export class HoldMachine {
         if (this.state === IDLE)
             return [];
         return this._end('cancel');
+    }
+
+    // Enter typed in the field: it finishes a hands-free dictation, nothing
+    // else (while the shortcut is held, releasing it does).
+    enter() {
+        if (this.state !== TOGGLE)
+            return [];
+        return this._end('stop');
     }
 
     // Focus moved, engine stopped on its own (silence, end of audio)...

@@ -63,6 +63,7 @@ export default class VoiceHoldExtension extends Extension {
             'changed::enabled', rebindCommand,
             'changed::dictation-shortcut', rebind,
             'changed::paste-last-shortcut', rebind,
+            'changed::translate-shortcut', rebind,
             'changed::show-indicator', toggleIndicator,
             'changed::commands-enabled', () => this._syncCommands(),
             'changed::command-shortcut', rebindCommand,
@@ -135,7 +136,7 @@ export default class VoiceHoldExtension extends Extension {
             }
             this._welcomeSource = notifySetup({
                 title: _('Voice Hold: one last step'),
-                body: _('Install the speech engine: one click, about 500 MB.'),
+                body: _('Choose a speech model and install it: one click, 140 to 520 MB.'),
                 action: _('Install'),
                 iconName: 'audio-input-microphone-symbolic',
                 onActivate: () => this.openPreferences(),
@@ -193,6 +194,18 @@ export default class VoiceHoldExtension extends Extension {
                 Shell.ActionMode.NORMAL, () => this._dictation?.pasteLast());
             this._pasteBound = true;
         }
+        if (this._settings.get_strv('translate-shortcut').some(a => a)) {
+            Main.wm.addKeybinding('translate-shortcut', this._settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+                Shell.ActionMode.NORMAL, () => {
+                    this._dictation?.shortcut(() => {
+                        if (this._commander?.active)
+                            this._commander.yieldTo();
+                        else
+                            this._commander?.dismiss();
+                    }, true);
+                });
+            this._translateBound = true;
+        }
         this._bound = true;
     }
 
@@ -203,6 +216,9 @@ export default class VoiceHoldExtension extends Extension {
         if (this._pasteBound)
             Main.wm.removeKeybinding('paste-last-shortcut');
         this._pasteBound = false;
+        if (this._translateBound)
+            Main.wm.removeKeybinding('translate-shortcut');
+        this._translateBound = false;
         this._bound = false;
     }
 

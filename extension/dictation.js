@@ -18,7 +18,7 @@ import {VocabLearner, learned} from './vocabLearn.js';
 import {MediaPause} from './media.js';
 import {cleanupMode} from './modes.js';
 import {getMixerControl} from 'resource:///org/gnome/shell/ui/status/volume.js';
-import {categoryOf, instructionFor} from './modes.js';
+import {categoryOf, instructionFor, withTranslation, languageLabel, languageName, rewriteModel} from './modes.js';
 import {Paster} from './paste.js';
 import {isTerminal} from './pasteKeys.js';
 import {Cues} from './sounds.js';
@@ -58,6 +58,9 @@ const PASTE_FOLLOW_MS = 30 * 1000;
 const MENU_PASTE_DELAY_MS = 250;
 
 // Engine errors after which no further signal is to be expected.
+// Enter with one of these held is not ours (Shift+Enter: a new line).
+const ENTER_MODIFIERS = IBus.ModifierType.SHIFT_MASK | IBus.ModifierType.CONTROL_MASK |
+    IBus.ModifierType.MOD1_MASK | IBus.ModifierType.MOD4_MASK | IBus.ModifierType.SUPER_MASK;
 const FATAL_ERRORS = ['models-missing', 'low-memory:', 'audio:', 'model:'];
 
 // Modifier masks named in an accelerator string such as '<Control>space'.
@@ -155,6 +158,7 @@ export class Dictation {
         this._wake = null;
         this._keyHook.uninstall();
         this._keyHook = null;
+        this._enterSwallowed = 0;
         global.display.disconnectObject(this);
         this._settings.disconnectObject(this);
         this._stopWatch();
@@ -192,9 +196,16 @@ export class Dictation {
     // `beforeStart` runs when this press starts a dictation (not when it
     // stops one, nor when there is no text field): the voice commands give
     // way then (extension.js).
-    shortcut(beforeStart = null) {
-        if (this._machine.state === IDLE)
+    // `translate`: the press came from the "dictate and translate"
+    // shortcut; the dictation it starts is translated, and its own
+    // modifiers are the ones to hold.
+    shortcut(beforeStart = null, translate = false) {
+        if (this._machine.state === IDLE) {
             beforeStart?.();
+            this._translateOnce = translate;
+            this._mask = modifierMask(this._settings.get_strv(
+                translate ? 'translate-shortcut' : 'dictation-shortcut')[0] ?? '');
+        }
         this._run(this._machine.shortcut(GLib.get_monotonic_time() / 1000));
     }
 
@@ -354,10 +365,21 @@ export class Dictation {
             clipboard: !this._sink.available,   // no field: pasted at the end
             text: '',                           // what was said, for pasteLast() and the history
             instruction: this._modeInstruction(global.display.focus_window),
+            // Translated: asked for by the switch, or by this press alone.
+            translate: this._settings.get_boolean('translate') || !!this._translateOnce,
             // The words follow the cursor when the focus moves (_follow()).
             follow: this._settings.get_string('focus-change') === 'follow',
             held: [],                           // blocks waiting for a field
         };
+        this._translateOnce = false;
+        if (session.translate) {
+            const code = this._settings.get_string('translate-language');
+            const style = this._settings.get_string('translate-style');
+            // What the local model needs to translate in its own way.
+            session.translation = {language: languageName(code), style, mode: session.instruction};
+            session.instruction = withTranslation(session.instruction, code, style);
+            session.translate = !!session.translation.language;
+        }
         // Words held back until the end: no field to write into, or a mode.
         // "Accuracy first": the words show grey in the field while you speak,
         // and the whole dictation, decoded again at once, replaces them.
@@ -874,8 +896,12 @@ export class Dictation {
     // is written where the dictation started (as said when no model could).
     async _rewriteAndWrite(said, session) {
         if (this._settings.get_boolean('show-hud'))
-            this._hud.show(this._('Rewriting…'), 'loading');
-        const out = ((await this._engine?.rewrite(said, session.instruction, this._cloud())) || '').trim();
+            this._hud.show(session.translate
+                ? this._('Translating into %s…').format(languageLabel(this._settings.get_string('translate-language')))
+                : this._('Rewriting…'), 'loading');
+        const model = rewriteModel(session.translate, this._settings.get_string('translate-model'), this._cloud());
+        const out = ((await this._engine?.rewrite(said, session.instruction, model,
+            session.translate ? session.translation : null)) || '').trim();
         if (!this._hud)
             return;
         const text = out || said;
@@ -888,7 +914,9 @@ export class Dictation {
             return;
         }
         if (!out)
-            this._say(this._('No language model for this mode: written as said'), 'error', 3500);
+            this._say(session.translate
+                ? this._('No language model to translate: written as said (Settings › Modes)')
+                : this._('No language model for this mode: written as said'), 'error', 3500);
         if (this._writeLate(text, session) && out)
             this._hud.hide();
     }
@@ -1007,19 +1035,35 @@ export class Dictation {
             this._openSetup?.();
     }
 
-    // -- Escape inside text fields ---------------------------------------------
+    // -- Escape and Enter inside text fields -----------------------------------
     //
     // Keys typed into a text field go through IBus.InputContext.
     // process_key_event_async (see keyHook.js). While dictating we swallow
-    // Escape (cancel) there; everything else goes through untouched.
+    // Escape (cancel) there, and a bare Enter in hands-free mode (finish:
+    // passed on, it would send a chat message before the last words are
+    // written); everything else goes through untouched.
 
     _filterKey(keyval, state) {
+        const release = (state & IBus.ModifierType.RELEASE_MASK) !== 0;
+        // The release of the Enter that finished the dictation.
+        if (release && keyval === this._enterSwallowed) {
+            this._enterSwallowed = 0;
+            return true;
+        }
         if (!this._machine || this._machine.state === IDLE)
             return false;
-        if (keyval !== Clutter.KEY_Escape)
+        if (keyval === Clutter.KEY_Escape) {
+            if (!release)
+                this._run(this._machine.escape());
+            return true;
+        }
+        if (keyval !== Clutter.KEY_Return && keyval !== Clutter.KEY_KP_Enter)
             return false;
-        if ((state & IBus.ModifierType.RELEASE_MASK) === 0)
-            this._run(this._machine.escape());
+        if (release || this._machine.state !== TOGGLE || (state & ENTER_MODIFIERS) !== 0 ||
+            !this._settings.get_boolean('enter-finishes'))
+            return false;
+        this._enterSwallowed = keyval;
+        this._run(this._machine.enter());
         return true;
     }
 }

@@ -34,6 +34,11 @@
       <summary>Stop after silence</summary>
       <description>In hands-free mode, stop after this many seconds of silence. 0 = never.</description>
     </key>
+    <key name="enter-finishes" type="b">
+      <default>true</default>
+      <summary>Enter finishes a hands-free dictation</summary>
+      <description>In hands-free mode, Enter typed in the text field finishes the dictation instead of reaching the application. Enter with Shift, Ctrl or Alt is left alone.</description>
+    </key>
     <key name="microphone" type="s">
       <default>''</default>
       <summary>Microphone</summary>
@@ -116,6 +121,39 @@
       <default>''</default>
       <summary>Your mode</summary>
       <description>The instruction of the "custom" mode, given to the language model with the dictated text.</description>
+    </key>
+    <key name="translate" type="b">
+      <default>false</default>
+      <summary>Translate what is dictated</summary>
+      <description>Write every dictation in translate-language instead of the language spoken. The whole text is written at the end of the dictation, by a language model: the one translate-model names.</description>
+    </key>
+    <key name="translate-language" type="s">
+      <default>'en'</default>
+      <summary>Language to translate into</summary>
+      <description>Code of the language the dictations are written in when translate is on, or when translate-shortcut starts the dictation (en, fr, de, es…).</description>
+    </key>
+    <key name="translate-style" type="s">
+      <choices>
+        <choice value="native"/>
+        <choice value="faithful"/>
+      </choices>
+      <default>'native'</default>
+      <summary>How the translation is written</summary>
+      <description>native: as an articulate native speaker would put it. faithful: close to the sentences as they were said.</description>
+    </key>
+    <key name="translate-model" type="s">
+      <choices>
+        <choice value="local"/>
+        <choice value="cloud"/>
+      </choices>
+      <default>'local'</default>
+      <summary>Model that translates</summary>
+      <description>local: the language model on this computer translates, even when the cloud model is on. cloud: the cloud model translates when it is switched on with a key (only the text is sent), else the local one.</description>
+    </key>
+    <key name="translate-shortcut" type="as">
+      <default>[]</default>
+      <summary>Dictate and translate</summary>
+      <description>Shortcut for a dictation that is translated into translate-language, whatever translate says. Empty: none.</description>
     </key>
     <key name="history-days" type="i">
       <default>0</default>

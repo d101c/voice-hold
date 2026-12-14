@@ -1,4 +1,4 @@
-"""Command line: `voice-hold-engine [serve|setup [--commands|--wake]|status [--verify]|transcribe FILE|interpret TEXT|apps|commands-serve|install-service|uninstall [--models]]`."""
+"""Command line: `voice-hold-engine [serve|setup [--model NAME|--commands|--wake]|models|status [--verify]|transcribe FILE|interpret TEXT|apps|commands-serve|install-service|uninstall [--models]]`."""
 import argparse
 import asyncio
 import os
@@ -82,11 +82,18 @@ def cmd_setup(args):
         install_commands_service()
         print('Voice commands ready. Switch them on in the Voice Hold preferences.')
         return 0
-    miss = models.setup(base, log)
+    name = None
+    if getattr(args, 'model', None):
+        name = models.resolve(args.model)
+        if name not in models.OFFERED:
+            print(f'Unknown speech model: {args.model}. Choose one of: '
+                  + ', '.join(models.ASR_MODELS[n]['alias'] for n in models.OFFERED), file=sys.stderr)
+            return 2
+    miss = models.setup(base, log, name)
     if miss:
         print('Still missing: ' + ', '.join(miss), file=sys.stderr)
         return 1
-    print('Models ready.')
+    print(f'Models ready. Speech model: {models.asr_name(base)}')
     for name in models.remove_old_voices(base):
         print(f'Removed {name}: the engine no longer speaks.')
     install_service()
@@ -100,6 +107,8 @@ def cmd_status(args):
     miss = models.missing(base)
     print(f'voice-hold-engine {__version__}')
     print(f'models: {base} ({"ready" if not miss else "missing: " + ", ".join(miss)})')
+    print(f'speech model: {models.asr_name(base)}'
+          f'{" (chosen)" if models.chosen(base) == models.asr_name(base) else ""}')
     if args.verify and not miss:
         bad = models.verify(base)
         print(f'checksums: {"all match" if not bad else "MISMATCH: " + ", ".join(bad)}')
@@ -122,8 +131,30 @@ def cmd_status(args):
           f'{", server running" if llamacpp.healthy(0.3) else ""}; '
           f'terminal: {term[0] if term else "NOT FOUND"}')
     if models.upgrade_available(base) and not miss:
-        print(f'a better speech model is available ({models.ASR_NAME}): voice-hold-engine setup')
+        print(f'this speech model is no longer maintained; the current one ({models.ASR_NAME}): voice-hold-engine setup')
     return 0 if not miss and svc.exists() else 1
+
+
+def cmd_models(args):
+    """The speech models: which are installed, which one is used."""
+    base = models.models_dir()
+    there = models.installed(base)
+    used = models.asr_name(base)
+    for name in models.OFFERED + tuple(n for n in models.RETIRED if n in there):
+        spec = models.ASR_MODELS[name]
+        state = 'in use' if name == used and name in there else 'installed' if name in there else 'not installed'
+        print(f"{spec['alias']:9} {spec['archive_size'] // 1_000_000:4d} MB download, "
+              f"~{spec['need_mb']} MB of memory  {state:13} {name}")
+    if getattr(args, 'remove', None):
+        name = models.resolve(args.remove)
+        if not name or name not in there:
+            print(f'Not installed: {args.remove}', file=sys.stderr)
+            return 2
+        if not models.remove(name, base):
+            print(f'{args.remove} is the model in use: choose another one first (setup --model NAME).', file=sys.stderr)
+            return 2
+        print(f'Removed {name}')
+    return 0
 
 
 def cmd_interpret(args):
@@ -202,7 +233,13 @@ def main(argv=None):
     se = sub.add_parser('setup', help='download the models and install the D-Bus service')
     se.add_argument('--commands', action='store_true', help='download the local LLM for the voice commands (llama.cpp, ~1.3 GB)')
     se.add_argument('--wake', action='store_true', help='download the wake word model (Kroko fr, ~55 MB)')
+    se.add_argument('--model', metavar='NAME', help='the speech model to install and use: ultra (default, 25 European '
+                    'languages, ~465 MB), light (English, German, Spanish, French, ~105 MB) or light-10 (those and '
+                    'Belarusian, Croatian, Italian, Polish, Russian, Ukrainian, ~105 MB)')
     se.set_defaults(fn=cmd_setup)
+    mo = sub.add_parser('models', help='list the speech models (installed, in use)')
+    mo.add_argument('--remove', metavar='NAME', help='delete an installed model that is not the one in use')
+    mo.set_defaults(fn=cmd_models)
     st = sub.add_parser('status', help='check models and service')
     st.add_argument('--verify', action='store_true', help='also check the SHA-256 of every model file')
     st.set_defaults(fn=cmd_status)
