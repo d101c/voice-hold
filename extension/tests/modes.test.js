@@ -2,7 +2,8 @@
 
 // Run: gjs -m extension/tests/modes.test.js
 import {categoryOf, cleanupMode, instructionFor, MODES, LANGUAGES, TRANSLATE_STYLES,
-    languageName, languageLabel, translateInstruction, withTranslation} from '../modes.js';
+    languageName, languageLabel, translateInstruction, withTranslation, rewriteModel,
+    TRANSLATE_MODELS} from '../modes.js';
 
 let failures = 0;
 function test(name, fn) {
@@ -85,6 +86,16 @@ test('translation: the languages have a code, a name for the model and a label',
     eq(languageLabel('fr'), 'Français', 'label');
     eq(languageLabel('xx'), 'xx', 'unknown: the code');
     eq(TRANSLATE_STYLES[0], 'native', 'default wording');
+});
+
+test('a translation has its own choice of model', () => {
+    const cloud = {provider: 'anthropic', model: 'm'};
+    eq(TRANSLATE_MODELS[0], 'local', 'local first');
+    eq(rewriteModel(true, 'local', cloud), null, 'local although the cloud model is on');
+    eq(rewriteModel(true, 'cloud', cloud), cloud, 'cloud when asked and there');
+    eq(rewriteModel(true, 'cloud', null), null, 'cloud asked, none: local');
+    eq(rewriteModel(false, 'local', cloud), cloud, 'a mode without translation follows the cloud switch');
+    eq(rewriteModel(false, 'local', null), null, 'no cloud: local');
 });
 
 if (failures)

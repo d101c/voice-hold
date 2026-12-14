@@ -143,3 +143,15 @@ export function cleanupMode(settings) {
         mode = 'rules';
     return mode;
 }
+
+// Who rewrites a dictation: `cloud` is the cloud model when it is switched
+// on ({provider, model}), else null. A translated dictation has a setting of
+// its own (translate-model): 'local' keeps it on this computer even with
+// the cloud model on; 'cloud' uses the cloud model when there is one.
+export const TRANSLATE_MODELS = ['local', 'cloud'];
+
+export function rewriteModel(translated, translateModel, cloud) {
+    if (!translated)
+        return cloud ?? null;
+    return translateModel === 'cloud' ? cloud ?? null : null;
+}

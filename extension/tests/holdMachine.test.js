@@ -101,5 +101,21 @@ test('the wake word starts hands-free, only when idle', () => {
     check(kinds(h.wake()) === 'start', 'even in hold-only mode');
 });
 
+test('Enter finishes a hands-free dictation, and only that', () => {
+    const m = new HoldMachine({mode: 'auto', tapMs: 500});
+    check(kinds(m.enter()) === '', 'idle: nothing');
+    m.shortcut(0);
+    check(kinds(m.enter()) === '', 'gesture not decided: nothing');
+    m.modifier(600, true);
+    check(m.state === HOLD, 'held');
+    check(kinds(m.enter()) === '', 'held: releasing finishes, not Enter');
+    m.modifier(700, false);
+    m.shortcut(1000);
+    m.modifier(1100, false);
+    check(m.state === TOGGLE, 'hands-free');
+    check(kinds(m.enter()) === 'stop', 'stop');
+    check(m.state === IDLE, 'idle again');
+});
+
 if (failures)
     imports.system.exit(1);

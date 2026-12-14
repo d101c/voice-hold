@@ -89,7 +89,7 @@ export default class VoiceHoldPreferences extends ExtensionPreferences {
             accelerator: shortcut ? accel : null,
         });
         const vocab = buildVocabPage(settings, _);
-        const modes = buildModesPage(settings, _, (s, key) => this._shortcutRow(s, key));
+        const modes = buildModesPage(settings, _, (s, key) => this._shortcutRow(s, key), window);
         window.add(vocab);
         window.add(modes);
         // Optional voice commands: their own page, after those of the
@@ -300,6 +300,13 @@ export default class VoiceHoldPreferences extends ExtensionPreferences {
         });
         group.add(silenceRow);
         settings.bind('silence-stop-s', silenceRow, 'value', Gio.SettingsBindFlags.DEFAULT);
+
+        const enterRow = new Adw.SwitchRow({
+            title: _('Enter finishes a hands-free dictation'),
+            subtitle: _('The last words are written and that Enter is not typed. Shift+Enter still makes a new line; Escape cancels.'),
+        });
+        group.add(enterRow);
+        settings.bind('enter-finishes', enterRow, 'active', Gio.SettingsBindFlags.DEFAULT);
 
         const keepRow = new Adw.SpinRow({
             title: _('Stay ready for'),

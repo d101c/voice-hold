@@ -1294,14 +1294,14 @@ msgstr "Traduire en %s"
 msgid "Translation"
 msgstr "Traduction"
 
-msgid "Speak in your language, get the text in another one. The whole dictation is written at the end, by the same language model as the modes: the cloud model when it is switched on (only the text is sent), else the local one of the voice commands. Without either, the text is written as said."
-msgstr "Parlez dans votre langue, le texte s'écrit dans une autre. Toute la dictée est écrite à la fin, par le même modèle de langue que les modes : celui du cloud quand il est activé (seul le texte part), sinon le modèle local des commandes vocales. Sans l'un ni l'autre, le texte est écrit tel que dit."
+msgid "Speak in your language, get the text in another one. The whole dictation is written at the end, by a language model: one that runs on this computer, or the cloud model. Without either, the text is written as said."
+msgstr "Parlez dans votre langue, le texte s'écrit dans une autre. Toute la dictée est écrite à la fin, par un modèle de langue : celui qui tourne sur cet ordinateur, ou celui du cloud. Sans l'un ni l'autre, le texte est écrit tel que dit."
 
 msgid "Translate what I dictate"
 msgstr "Traduire ce que je dicte"
 
-msgid "No language model to translate: written as said"
-msgstr "Pas de modèle de langue pour traduire : écrit tel que dit"
+msgid "No language model to translate: written as said (Settings › Modes)"
+msgstr "Pas de modèle de langue pour traduire : écrit tel que dit (Réglages › Modes)"
 
 msgid "Choose your speech model"
 msgstr "Choisissez votre modèle de reconnaissance"
@@ -1380,3 +1380,39 @@ msgstr "Natif"
 
 msgid "Faithful"
 msgstr "Fidèle"
+
+msgid "Translate with"
+msgstr "Traduire avec"
+
+msgid "This computer"
+msgstr "Cet ordinateur"
+
+msgid "The cloud model"
+msgstr "Le modèle du cloud"
+
+msgid "Language model on this computer"
+msgstr "Modèle de langue sur cet ordinateur"
+
+msgid "Download"
+msgstr "Télécharger"
+
+msgid "Nothing leaves this computer. Slower, and less sure with numbers."
+msgstr "Rien ne sort de cet ordinateur. Plus lent, et moins sûr avec les chiffres."
+
+msgid "Faster and more accurate. Only the text is sent, never your voice."
+msgstr "Plus rapide et plus juste. Seul le texte est envoyé, jamais votre voix."
+
+msgid "Not set up yet: switch the cloud model on with an Anthropic key (Cloud page). Until then this computer translates."
+msgstr "Pas encore réglé : activez le modèle du cloud avec une clé Anthropic (page Cloud). En attendant, c'est cet ordinateur qui traduit."
+
+msgid "Not downloaded yet: about 1.3 GB, and about 2 GB of memory while it translates. The translation needs it."
+msgstr "Pas encore téléchargé : environ 1,3 Go, et environ 2 Go de mémoire pendant qu'il traduit. La traduction en a besoin."
+
+msgid "Downloading… keep this window open."
+msgstr "Téléchargement… gardez cette fenêtre ouverte."
+
+msgid "Enter finishes a hands-free dictation"
+msgstr "Entrée termine une dictée mains libres"
+
+msgid "The last words are written and that Enter is not typed. Shift+Enter still makes a new line; Escape cancels."
+msgstr "Les derniers mots sont écrits et cette Entrée n'est pas tapée. Maj+Entrée fait toujours un retour à la ligne ; Échap annule."

@@ -119,8 +119,11 @@ class Engine:
         return max(0.0, self._idle_handle.when() - self._loop.time())
 
     def status(self):
+        from . import llamacpp
         miss = models.missing()
         return {
+            # The local language model (modes, translation, commands) is there.
+            'llm': Variant('b', llamacpp.installed()),
             'version': Variant('s', __version__),
             'state': Variant('s', self.state),
             'models_ready': Variant('b', not miss),

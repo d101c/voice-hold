@@ -9,8 +9,8 @@ hors-ligne.
 ![Maintenir Ctrl+Espace et parler](docs/demo-dictation.gif)
 
 - **Maintenez `Ctrl+Espace`** et parlez ; relâchez pour arrêter. **Tapez**-le
-  brièvement pour dicter mains libres (un second appui, `Échap` ou quelques
-  secondes de silence arrêtent).
+  brièvement pour dicter mains libres (`Entrée`, un second appui ou quelques
+  secondes de silence terminent ; `Échap` annule).
 - Ou dites le **mot de réveil** (en option, éteint par défaut ; « Hé Kodiak »
   sauf si vous en choisissez un autre) : une dictée mains libres démarre sans
   toucher au clavier. Le mot est reconnu sur votre

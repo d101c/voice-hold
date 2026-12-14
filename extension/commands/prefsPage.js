@@ -3,12 +3,12 @@
 import Adw from 'gi://Adw';
 import Gdk from 'gi://Gdk';
 import Gio from 'gi://Gio';
-import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 
 import {activatable} from '../setup.js';
 import {BUS_NAME, commandStatus} from './commandEngine.js';
-import {MANUAL_COMMAND, installedSetupArgv, lastLine} from './installCommand.js';
+import {MANUAL_COMMAND, installedSetupArgv} from './installCommand.js';
+import {runInstaller} from './installRun.js';
 
 // The "Commands" page of the preferences: the switch that turns the voice
 // commands on, their shortcut, the state of the command helper with a
@@ -170,42 +170,14 @@ function buildHelperRows(group, window, settings, _) {
         refresh.sensitive = false;
         spinner.visible = true;
         spinner.start();
-        let out = '';
-        try {
-            proc = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE);
-        } catch (e) {
-            finish(false, e.message);
-            return;
-        }
-        const running = proc;
-        const stream = running.get_stdout_pipe();
-        const decoder = new TextDecoder();
-        const read = () => {
-            stream.read_bytes_async(4096, GLib.PRIORITY_DEFAULT, null, (s, res) => {
-                let bytes;
-                try {
-                    bytes = s.read_bytes_finish(res);
-                } catch {
-                    return;
-                }
-                if (bytes.get_size() === 0)
-                    return;
-                // Keep the tail only: a download prints its progress for minutes.
-                out = (out + decoder.decode(bytes.toArray(), {stream: true})).slice(-4000);
-                if (proc === running)
-                    row.set_subtitle(lastLine(out) || _('Installing… keep this window open.'));
-                read();
-            });
-        };
-        read();
-        running.wait_async(null, (p, res) => {
-            try {
-                p.wait_finish(res);
-            } catch {
-                // fall through: not successful
-            }
+        const running = runInstaller(argv, line => {
             if (proc === running)
-                finish(p.get_if_exited() && p.get_exit_status() === 0, lastLine(out));
+                row.set_subtitle(line || _('Installing… keep this window open.'));
+        });
+        proc = running;
+        running.done.then(({ok, tail}) => {
+            if (proc === running)
+                finish(ok, tail);
         });
     };
 
@@ -214,7 +186,7 @@ function buildHelperRows(group, window, settings, _) {
     settings.connect('changed::commands-enabled', () => check());
     // The installer does not outlive the window.
     window.connect('close-request', () => {
-        proc?.force_exit();
+        proc?.stop();
         proc = null;
         return false;
     });

@@ -545,6 +545,23 @@ def test_model_state_follows_a_session(fake, speech_wav):
     assert h.engine.status()['model'].value == 'asleep'
 
 
+def test_status_says_whether_the_language_model_is_there(fake, monkeypatch, tmp_path):
+    from voice_hold_engine import llamacpp
+    monkeypatch.setenv('VOICE_HOLD_LLM', str(tmp_path))
+
+    async def main():
+        return Harness(asyncio.get_running_loop())
+    h = run(main())
+    assert h.engine.status()['llm'].value is False
+    server = llamacpp.server_binary()
+    server.parent.mkdir(parents=True)
+    server.write_text('#!/bin/sh\n')
+    server.chmod(0o755)
+    with open(llamacpp.model_path(), 'wb') as f:
+        f.truncate(llamacpp.MODEL_SIZE)
+    assert h.engine.status()['llm'].value is True
+
+
 def test_preload_and_release(fake, monkeypatch):
     monkeypatch.setenv('VOICE_HOLD_MEM_AVAILABLE_MB', '8000')
 

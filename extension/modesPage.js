@@ -9,19 +9,22 @@ import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 
 import {clear, load, prune} from './history.js';
-import {MODES, LANGUAGES, TRANSLATE_STYLES} from './modes.js';
+import {loadKey} from './apiKeys.js';
+import {installedSetupArgv} from './commands/installCommand.js';
+import {languageModelInstalled, runInstaller} from './commands/installRun.js';
+import {MODES, LANGUAGES, TRANSLATE_STYLES, TRANSLATE_MODELS} from './modes.js';
 
 const KEEP = [0, 1, 7, 30, -1];
 const SHOWN = 30;
 
-export function buildModesPage(settings, gettext, shortcutRow = null) {
+export function buildModesPage(settings, gettext, shortcutRow = null, window = null) {
     const _ = gettext;
     const page = new Adw.PreferencesPage({title: _('Modes'), icon_name: 'document-edit-symbolic'});
 
     // -- translation --
     const tr = new Adw.PreferencesGroup({
         title: _('Translation'),
-        description: _('Speak in your language, get the text in another one. The whole dictation is written at the end, by the same language model as the modes: the cloud model when it is switched on (only the text is sent), else the local one of the voice commands. Without either, the text is written as said.'),
+        description: _('Speak in your language, get the text in another one. The whole dictation is written at the end, by a language model: one that runs on this computer, or the cloud model. Without either, the text is written as said.'),
     });
     page.add(tr);
     // One list: no translation, or the language to write in.
@@ -54,6 +57,7 @@ export function buildModesPage(settings, gettext, shortcutRow = null) {
     style.set_selected(Math.max(0, TRANSLATE_STYLES.indexOf(settings.get_string('translate-style'))));
     style.connect('notify::selected', () => settings.set_string('translate-style', TRANSLATE_STYLES[style.get_selected()]));
     tr.add(style);
+    buildTranslateModelRows(tr, settings, _, window);
     if (shortcutRow) {
         const once = shortcutRow(settings, 'translate-shortcut');
         once.title = _('Dictate and translate');
@@ -158,4 +162,123 @@ export function buildModesPage(settings, gettext, shortcutRow = null) {
     page.connect('map', fill);
     fill();
     return page;
+}
+
+
+// Who translates: this computer or the cloud model, and, for this computer,
+// the language model with a button that downloads it when it is not there.
+function buildTranslateModelRows(group, settings, _, window) {
+    const who = new Adw.ComboRow({
+        title: _('Translate with'),
+        model: Gtk.StringList.new([_('This computer'), _('The cloud model')]),
+    });
+    who.set_selected(Math.max(0, TRANSLATE_MODELS.indexOf(settings.get_string('translate-model'))));
+    who.connect('notify::selected', () => settings.set_string('translate-model', TRANSLATE_MODELS[who.get_selected()]));
+    group.add(who);
+
+    const local = new Adw.ActionRow({title: _('Language model on this computer'), subtitle: _('Checking…')});
+    const spinner = new Gtk.Spinner({valign: Gtk.Align.CENTER, visible: false});
+    const download = new Gtk.Button({label: _('Download'), valign: Gtk.Align.CENTER, visible: false});
+    download.add_css_class('suggested-action');
+    download.add_css_class('pill');
+    local.add_suffix(spinner);
+    local.add_suffix(download);
+    group.add(local);
+
+    let running = null;
+    let closed = false;
+    let cloudReady = false;
+
+    const describe = () => {
+        const cloud = settings.get_string('translate-model') === 'cloud';
+        if (!cloud)
+            who.subtitle = _('Nothing leaves this computer. Slower, and less sure with numbers.');
+        else if (cloudReady)
+            who.subtitle = _('Faster and more accurate. Only the text is sent, never your voice.');
+        else
+            who.subtitle = _('Not set up yet: switch the cloud model on with an Anthropic key (Cloud page). Until then this computer translates.');
+        // The local model is what translates, or what is fallen back on.
+        local.visible = !cloud || !cloudReady;
+    };
+    const checkCloud = () => {
+        cloudReady = false;
+        describe();
+        if (!settings.get_boolean('cloud-enabled') || settings.get_string('cloud-provider') !== 'anthropic')
+            return;
+        loadKey('anthropic').then(key => {
+            cloudReady = !!key && settings.get_boolean('cloud-enabled') &&
+                settings.get_string('cloud-provider') === 'anthropic';
+            if (!closed)
+                describe();
+        }).catch(() => {});
+    };
+    const checkLocal = () => {
+        languageModelInstalled().then(there => {
+            if (closed || running)
+                return;
+            local.remove_css_class('error');
+            download.label = _('Download');
+            if (there === true)
+                local.subtitle = _('Installed');
+            else if (there === false)
+                local.subtitle = _('Not downloaded yet: about 1.3 GB, and about 2 GB of memory while it translates. The translation needs it.');
+            else
+                local.subtitle = _('Install the speech engine first (Installation page), then come back here.');
+            download.visible = there === false;
+        });
+    };
+    download.connect('clicked', () => {
+        if (running)
+            return;
+        const argv = installedSetupArgv();
+        if (!argv) {
+            local.subtitle = _('Install the speech engine first (Installation page), then come back here.');
+            return;
+        }
+        local.remove_css_class('error');
+        local.subtitle = _('Starting…');
+        download.visible = false;
+        spinner.visible = true;
+        spinner.start();
+        const mine = runInstaller(argv, line => {
+            if (running === mine)
+                local.subtitle = line || _('Downloading… keep this window open.');
+        });
+        running = mine;
+        mine.done.then(({ok, tail}) => {
+            if (running !== mine)
+                return;
+            running = null;
+            spinner.stop();
+            spinner.visible = false;
+            if (ok) {
+                checkLocal();
+                return;
+            }
+            local.subtitle = _('Failed: %s').format(tail || 'voice-hold-engine setup --commands');
+            local.add_css_class('error');
+            download.label = _('Try again');
+            download.visible = true;
+        });
+    });
+
+    settings.connect('changed::translate-model', () => {
+        who.set_selected(Math.max(0, TRANSLATE_MODELS.indexOf(settings.get_string('translate-model'))));
+        describe();
+    });
+    settings.connect('changed::cloud-enabled', checkCloud);
+    settings.connect('changed::cloud-provider', checkCloud);
+    // The download does not outlive the window.
+    window?.connect('close-request', () => {
+        closed = true;
+        running?.stop();
+        running = null;
+        return false;
+    });
+    // A key stored on the Cloud page, a model installed from the Commands
+    // page: look again each time this page is shown.
+    who.connect('map', () => {
+        checkCloud();
+        checkLocal();
+    });
 }
